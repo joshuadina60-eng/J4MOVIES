@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: j4movies
+    runtime: node
+    plan: free
+    buildCommand: npm install --global pnpm@12.3.4 && pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm start
+    healthCheckPath: /
+    envVars:
+      - key: TMDB_READ_ACCESS_TOKEN
+        sync: false

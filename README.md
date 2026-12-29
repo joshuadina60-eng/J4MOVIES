@@ -15,6 +15,6 @@ The TMDB credential is read only by server routes and must not use a `NEXT_PUBLI
 
 The player resolves a TMDB movie ID through the configured SuperEmbed endpoint in `app/api/player/[id]/route.ts`. Playback availability depends on that external service and the sources it returns; verify you have the rights to distribute any content made available through it.
 
-## Deploying to Vercel
+## Deploying to Render
 
-Import this repository as a Next.js project in Vercel. Add `TMDB_READ_ACCESS_TOKEN` (or `TMDB_API_KEY`) under the project’s Environment Variables, then deploy or redeploy. Keep credentials in the hosting provider’s secret settings, not in Git.
+Create a new Blueprint in Render and select this repository. The included `render.yaml` defines a free Node web service and prompts for `TMDB_READ_ACCESS_TOKEN`; enter it in Render’s secret prompt, not in Git. After the Blueprint is created, Render builds and deploys the `main` branch automatically. The free plan may spin down when idle, so the first request after inactivity can be slower.
