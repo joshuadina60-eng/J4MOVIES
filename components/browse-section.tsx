@@ -83,9 +83,8 @@ export function BrowseSection() {
         <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">The catalog</p>
         <h2 className="font-serif text-4xl font-bold sm:text-5xl">Now showing</h2>
         <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-          Live lists pulled from{' '}
-          <code className="font-mono text-sm text-foreground/80">/api/movies</code> — switch
-          collections or pick a genre.
+          Discover a new favorite from the latest releases, timeless audience picks, and celebrated
+          classics.
         </p>
       </div>
 
@@ -148,9 +147,9 @@ export function BrowseSection() {
       ) : (
         <>
           <MovieGrid movies={data.data} />
-          <p className="pt-8 font-mono text-xs text-muted-foreground">
+          <p className="pt-8 text-xs tracking-wide text-muted-foreground">
             Showing {data.data.length} of {data.meta.totalResults.toLocaleString()} films
-            {activeGenreName ? ` in ${activeGenreName}` : ''} · GET {listKey}
+            {activeGenreName ? ` in ${activeGenreName}` : ''}
           </p>
         </>
       )}

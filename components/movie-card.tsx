@@ -17,7 +17,7 @@ export function MovieCard({
         href={`/movies/${movie.id}`}
         className="flex flex-col gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
-        <div className="relative aspect-2/3 overflow-hidden rounded-xl bg-muted ring-1 ring-border/80">
+        <div className="relative aspect-2/3 overflow-hidden rounded-md bg-muted ring-1 ring-primary/15 transition duration-300 group-hover:ring-primary/60">
           {movie.posterUrl ? (
             <Image
               src={movie.posterUrl}
@@ -40,7 +40,7 @@ export function MovieCard({
           )}
         </div>
         <div className="flex flex-col gap-0.5 px-0.5">
-          <h3 className="font-serif text-lg leading-snug font-semibold text-balance">
+          <h3 className="font-serif text-lg leading-snug font-semibold text-balance transition-colors group-hover:text-primary">
             {movie.title}
           </h3>
           <p className="text-xs text-muted-foreground">{movie.year ?? 'Unreleased'}</p>

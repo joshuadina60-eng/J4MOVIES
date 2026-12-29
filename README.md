@@ -1,6 +1,6 @@
 # J4 MOVIES
 
-J4 MOVIES is a Next.js film catalog with search, film details, a public JSON API, and an embedded player.
+J4 MOVIES is a Next.js film catalog with search, film details, and an embedded player. Server-side routes provide the catalog data used by the site.
 
 ## Local setup
 
@@ -13,7 +13,7 @@ The TMDB credential is read only by server routes and must not use a `NEXT_PUBLI
 
 ## Playback
 
-The player resolves a TMDB movie ID through the configured SuperEmbed endpoint in `app/api/player/[id]/route.ts`. Playback availability depends on that external service and the sources it returns; verify you have the rights to distribute any content made available through it.
+The player resolves a TMDB movie ID through the configured SuperEmbed endpoint in `app/api/player/[id]/route.ts`. Playback depends on that external service being reachable and returning a supported stream. Only distribute or stream media you are authorized to use.
 
 ## Deploying to Render
 

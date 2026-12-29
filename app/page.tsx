@@ -1,4 +1,3 @@
-import { ApiCallout } from '@/components/api-callout'
 import { BrowseSection } from '@/components/browse-section'
 import { FeaturedHero } from '@/components/featured-hero'
 import { listMovies } from '@/lib/tmdb'
@@ -28,7 +27,6 @@ export default async function HomePage() {
     <>
       {featured && <FeaturedHero movie={featured} />}
       <BrowseSection />
-      <ApiCallout />
     </>
   )
 }

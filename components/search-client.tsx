@@ -59,9 +59,7 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
         <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">Search</p>
         <h1 className="font-serif text-4xl font-bold text-balance sm:text-5xl">Find a film</h1>
         <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-          Results arrive from{' '}
-          <code className="font-mono text-sm text-foreground/80">/api/search</code>, the same
-          endpoint this site uses for every title lookup.
+          Search the J4 MOVIES collection by title, then settle in for a classic.
         </p>
       </header>
 
@@ -151,7 +149,6 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
       ) : (
         <>
           <MovieGrid movies={data.data} />
-          <p className="font-mono text-xs text-muted-foreground">GET {searchKey}</p>
         </>
       )}
     </div>
