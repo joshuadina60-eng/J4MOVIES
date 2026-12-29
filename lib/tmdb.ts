@@ -61,7 +61,7 @@ function readCredentials() {
   const token = process.env.TMDB_READ_ACCESS_TOKEN?.trim()
   const apiKey = process.env.TMDB_API_KEY?.trim()
   if (!token && !apiKey) {
-    throw new TmdbError(500, 'MISSING_CREDENTIALS', 'TMDB credentials are not configured on the server.')
+    throw new TmdbError(500, 'MISSING_CREDENTIALS', 'Movies cannot be loaded right now.')
   }
   return { token, apiKey }
 }

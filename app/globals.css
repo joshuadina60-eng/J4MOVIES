@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Krona+One&family=Ubuntu+Sans:wght@400;600&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
@@ -52,15 +53,15 @@
 /* One deliberate look: a dark screening room — warm ink, paper text, brass light, curtain red. */
 :root {
   color-scheme: dark;
-  --font-bodoni: "Bodoni MT", "Didot", "Times New Roman";
-  --font-manrope: "Manrope", "Avenir Next", "Segoe UI";
-  --background: oklch(0.145 0.008 70);
+  --font-bodoni: "Krona One", sans-serif;
+  --font-manrope: "Ubuntu Sans", "Segoe UI", "Segoe UI";
+  --background: #000;
   --foreground: oklch(0.945 0.018 85);
   --card: oklch(0.19 0.012 70);
   --card-foreground: oklch(0.945 0.018 85);
   --popover: oklch(0.19 0.012 70);
   --popover-foreground: oklch(0.945 0.018 85);
-  --primary: oklch(0.79 0.135 80);
+  --primary: #f2ede8;
   --primary-foreground: oklch(0.17 0.015 70);
   --secondary: oklch(0.245 0.014 70);
   --secondary-foreground: oklch(0.945 0.018 85);
@@ -95,8 +96,8 @@
   body {
     @apply bg-background text-foreground;
     background-image:
-      radial-gradient(ellipse at 50% -20%, oklch(0.31 0.06 35 / 35%), transparent 58%),
-      linear-gradient(180deg, oklch(0.16 0.012 65), var(--background) 34rem);
+      radial-gradient(ellipse at 50% -20%, #3a2a1e, transparent 70%),
+      linear-gradient(180deg, #14100d, #000 40rem);
     background-attachment: fixed;
   }
   ::selection {
@@ -109,3 +110,11 @@
     scroll-behavior: smooth;
   }
 }
+
+/* Shared cinematic surfaces */
+.panel { border: 1px solid var(--border); border-radius: 1.5rem; background: linear-gradient(145deg, rgb(62 45 32 / 55%), rgb(14 11 9 / 85%)); }
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 3rem; padding: 0 1.5rem; border-radius: 99px; border: 1px solid var(--border); background: rgb(255 255 255 / 6%); }
+.pill:hover { background: rgb(255 255 255 / 14%); }
+.pill:disabled { opacity: .5; }
+.pill-solid { background: var(--foreground); color: #000; }
+.pill-solid:hover { background: #fff; }

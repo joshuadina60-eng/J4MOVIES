@@ -1,0 +1,45 @@
+J4 MOVIES — FULL NEXT.JS PROJECT
+================================
+
+This archive contains the complete Next.js project at the ZIP ROOT.
+Do not deploy only a subfolder. Extract the archive and deploy the folder
+containing package.json, app/, components/, lib/, public/, and content/.
+
+CORE PROJECT FILES
+- package.json, pnpm-lock.yaml, next.config.mjs, tsconfig.json
+- app/page.tsx                         Homepage
+- app/layout.tsx                       Site layout
+- app/movies/[id]/page.tsx             Movie detail page (renders MoviePlayer)
+- app/search/page.tsx                  Search page
+- app/downloads/page.tsx               Downloads page
+- app/admin/page.tsx                   Admin upload page
+- app/api/player/[id]/route.ts         Player source API
+- app/api/download/route.ts            Streaming download API
+- app/api/admin/upload/route.ts        Own-server movie upload API
+- components/movie-player.tsx          HTML5 / embedded movie player
+- components/download-panel.tsx       Download UI
+- components/admin-movie-upload.tsx   Admin upload UI
+- components/movie-card.tsx, movie-grid.tsx, featured-hero.tsx,
+  browse-section.tsx, search-client.tsx, site-header.tsx, site-footer.tsx
+- lib/catalog.ts                       Own-server movie catalogue
+- lib/tmdb.ts                          Movie metadata integration
+- content/catalog.json                 Movie source catalogue
+- public/media/                        Own-server movie storage directory
+- Dockerfile, render.yaml, DOWNLOADS.md, README.md
+
+IMPORTANT CONFIGURATION
+- TMDB_READ_ACCESS_TOKEN: optional/required for metadata catalogue functionality.
+- J4_ADMIN_UPLOAD_TOKEN: required to protect /admin uploads.
+- J4_MAX_UPLOAD_BYTES: optional upload size limit.
+- DOWNLOAD_ALLOWED_HOSTS: optional allowlist for authorised direct HTTPS movie hosts.
+
+OWN-SERVER REQUIREMENTS
+Use a Node.js deployment with writable persistent disk storage. The default
+movie storage path is public/media. Ephemeral serverless filesystems are not
+suitable for permanent uploaded movie storage. The initial content/catalog.json
+is intentionally empty; upload licensed movie files through /admin after
+setting J4_ADMIN_UPLOAD_TOKEN.
+
+The player component and its page integration are included. Playback of
+uploaded own-server videos requires the uploaded video to be registered in
+content/catalog.json (the admin upload endpoint does this).

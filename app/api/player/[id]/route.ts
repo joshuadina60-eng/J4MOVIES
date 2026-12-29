@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { getSource } from '@/lib/catalog'
 
 type RouteContext = { params: Promise<{ id: string }> }
 
@@ -10,6 +11,9 @@ export async function GET(request: Request, { params }: RouteContext) {
   const { id: rawId } = await params
   const id = Number(rawId)
   if (!Number.isSafeInteger(id) || id <= 0) return error('Invalid movie ID.', 400)
+
+  const own = await getSource(id)
+  if (own) return NextResponse.json({ url: own.src, subtitles: own.subtitles ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
 
   const incoming = new URL(request.url)
   const season = incoming.searchParams.get('season')
@@ -30,8 +34,10 @@ export async function GET(request: Request, { params }: RouteContext) {
     player_primary_color: '34cfeb',
     player_secondary_color: '6900e0',
     player_loader: '1',
+    // Ask the provider to use its default source and hide its source selector.
+    // The provider may ignore these preferences or still show its own UI.
     preferred_server: '0',
-    player_sources_toggle_type: '2',
+    player_sources_toggle_type: '0',
   })
 
   try {
@@ -40,22 +46,22 @@ export async function GET(request: Request, { params }: RouteContext) {
       cache: 'no-store',
       signal: AbortSignal.timeout(15000),
     })
-    if (!response.ok) return error('The streaming provider is temporarily unavailable.')
+    if (!response.ok) return error('This movie cannot be played right now. Please try again.')
     const result = (await response.text()).trim()
     // SuperEmbed's endpoint returns the player URL as plain text. Never redirect to
     // an arbitrary protocol or a URL supplied by the browser.
     if (!/^https:\/\//i.test(result)) {
-      return error(result ? 'No playable source was returned for this title.' : 'No streaming source was returned.')
+      return error('This movie cannot be played right now. Please try again.')
     }
     let playerUrl: URL
-    try { playerUrl = new URL(result) } catch { return error('The streaming provider returned an invalid player URL.') }
-    if (playerUrl.protocol !== 'https:') return error('The streaming provider returned an unsafe player URL.')
+    try { playerUrl = new URL(result) } catch { return error('This movie cannot be played right now. Please try again.') }
+    if (playerUrl.protocol !== 'https:') return error('This movie cannot be played right now. Please try again.')
     return NextResponse.json(
       { url: playerUrl.toString() },
       { headers: { 'Cache-Control': 'no-store' } },
     )
   } catch (reason) {
     console.error('Player provider request failed:', reason)
-    return error('Could not contact the streaming provider. Please try again.')
+    return error('This movie cannot be played right now. Please try again.')
   }
 }

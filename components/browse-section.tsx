@@ -3,156 +3,51 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { ClapperboardIcon, RotateCwIcon } from 'lucide-react'
-import { MovieGrid, MovieGridSkeleton } from '@/components/movie-grid'
+import { MovieCard } from '@/components/movie-card'
 import { Button } from '@/components/ui/button'
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/empty'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import type { Collection, GenresResponse, MovieListResponse } from '@/lib/types'
-
-const COLLECTION_TABS: { value: Collection; label: string }[] = [
-  { value: 'trending', label: 'Trending' },
-  { value: 'popular', label: 'Popular' },
-  { value: 'top_rated', label: 'Top rated' },
-  { value: 'now_playing', label: 'In theatres' },
-  { value: 'upcoming', label: 'Upcoming' },
-]
-
-const VISIBLE_GENRE_COUNT = 10
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import type { GenresResponse, MovieListResponse } from '@/lib/types'
 
 async function fetcher<T>(url: string): Promise<T> {
   const response = await fetch(url)
   const body = await response.json()
-  if (!response.ok) {
-    throw new Error(body?.error?.message ?? 'Request failed')
-  }
+  if (!response.ok) throw new Error(body?.error?.message ?? 'Request failed')
   return body as T
 }
 
-function buildListUrl(collection: Collection, genre: number | null) {
+function listUrl(collection: string, genre: number | null) {
   const params = new URLSearchParams({ collection, page: '1' })
   if (genre) params.set('genre', String(genre))
   return `/api/movies?${params.toString()}`
 }
 
-function GenreChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
+function MovieRail({ title, data, loading, error, onRetry }: { title: string; data?: MovieListResponse; loading: boolean; error?: Error; onRetry: () => void }) {
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant={active ? 'default' : 'outline'}
-      aria-pressed={active}
-      onClick={onClick}
-      className="flex-none rounded-full px-3.5"
-    >
-      {children}
-    </Button>
+    <section className="mb-10">
+      <div className="mb-4 flex items-center justify-between"><h2 className="font-serif text-lg">{title}</h2><div className="flex gap-2">{[-1, 1].map((d) => <button key={d} aria-label={`Scroll ${title} ${d < 0 ? 'left' : 'right'}`} className="size-10 rounded-full border border-border hover:bg-white/10" onClick={(e) => { const r = e.currentTarget.closest('section')?.querySelector('[data-rail]'); r?.scrollBy({ left: d * r.clientWidth * 0.8, behavior: 'smooth' }) }}>{d < 0 ? '‹' : '›'}</button>)}</div></div>
+      {error ? <Empty className="border border-dashed border-border py-8"><EmptyHeader><EmptyMedia variant="icon"><ClapperboardIcon /></EmptyMedia><EmptyTitle>Couldn&apos;t load {title.toLowerCase()}</EmptyTitle><EmptyDescription>{error.message}</EmptyDescription></EmptyHeader><Button variant="outline" size="sm" onClick={onRetry}><RotateCwIcon data-icon="inline-start"/> Try again</Button></Empty> : loading || !data ? <div className="flex gap-4 overflow-hidden">{Array.from({length:7},(_,i)=><div key={i} className="h-56 min-w-32 animate-pulse rounded-xl bg-muted sm:h-64 sm:min-w-36" />)}</div> : data.data.length ? <div data-rail className="grid grid-flow-col auto-cols-[minmax(125px,1fr)] gap-3 overflow-x-auto pb-3 sm:auto-cols-[minmax(145px,1fr)] sm:gap-4">{data.data.slice(0,14).map((movie,index)=><MovieCard key={movie.id} movie={movie} priority={index<4}/>)}</div> : <p className="py-8 text-sm text-muted-foreground">No titles found in this collection.</p>}
+    </section>
   )
 }
 
 export function BrowseSection() {
-  const [collection, setCollection] = useState<Collection>('trending')
   const [genre, setGenre] = useState<number | null>(null)
-
-  const listKey = buildListUrl(collection, genre)
   const { data: genreData } = useSWR<GenresResponse>('/api/genres', fetcher)
-  const { data, error, isLoading, mutate } = useSWR<MovieListResponse>(listKey, fetcher)
-
-  const genres = genreData?.data.slice(0, VISIBLE_GENRE_COUNT) ?? []
-  const activeGenreName = genreData?.data.find((item) => item.id === genre)?.name ?? null
+  const trending = useSWR<MovieListResponse>(listUrl('trending', genre), fetcher)
+  const latest = useSWR<MovieListResponse>(listUrl('now_playing', genre), fetcher)
+  const genres = genreData?.data.slice(0, 10) ?? []
 
   return (
-    <section
-      id="browse"
-      className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-16 sm:px-8 md:py-20"
-    >
-      <div className="flex flex-col gap-2 pb-8">
-        <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">The catalog</p>
-        <h2 className="font-serif text-4xl font-bold sm:text-5xl">Now showing</h2>
-        <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-          Discover a new favorite from the latest releases, timeless audience picks, and celebrated
-          classics.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-4 pb-10">
-        <Tabs value={collection} onValueChange={(value) => setCollection(value as Collection)}>
-          <TabsList variant="line" className="w-full justify-start overflow-x-auto">
-            {COLLECTION_TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value} className="flex-none px-3">
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div
-          role="group"
-          aria-label="Filter by genre"
-          className="flex gap-2 overflow-x-auto pb-1"
-        >
-          <GenreChip active={genre === null} onClick={() => setGenre(null)}>
-            All genres
-          </GenreChip>
-          {genres.map((item) => (
-            <GenreChip
-              key={item.id}
-              active={genre === item.id}
-              onClick={() => setGenre(genre === item.id ? null : item.id)}
-            >
-              {item.name}
-            </GenreChip>
-          ))}
+    <section id="browse" className="mx-auto w-full max-w-7xl scroll-mt-20 px-5 py-8 sm:px-8">
+      <div className="mb-7 flex flex-col gap-4">
+        <h2 className="font-serif text-sm">Find by genre</h2>
+        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by genre">
+          <Button size="sm" variant={genre === null ? 'secondary' : 'outline'} className="h-10 flex-none rounded-full px-5" onClick={() => setGenre(null)}>All genres</Button>
+          {genres.map((item)=><Button key={item.id} size="sm" variant={genre === item.id ? 'secondary' : 'outline'} className="h-10 flex-none rounded-full px-5" onClick={() => setGenre(genre === item.id ? null : item.id)}>{item.name}</Button>)}
         </div>
       </div>
-
-      {error ? (
-        <Empty className="border border-dashed border-border py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClapperboardIcon />
-            </EmptyMedia>
-            <EmptyTitle>Couldn&apos;t load the catalog</EmptyTitle>
-            <EmptyDescription>{error.message}</EmptyDescription>
-          </EmptyHeader>
-          <Button variant="outline" size="sm" onClick={() => mutate()}>
-            <RotateCwIcon data-icon="inline-start" />
-            Try again
-          </Button>
-        </Empty>
-      ) : isLoading || !data ? (
-        <MovieGridSkeleton />
-      ) : data.data.length === 0 ? (
-        <Empty className="border border-dashed border-border py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClapperboardIcon />
-            </EmptyMedia>
-            <EmptyTitle>Nothing screening in this selection</EmptyTitle>
-            <EmptyDescription>Try another genre or collection.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <>
-          <MovieGrid movies={data.data} />
-          <p className="pt-8 text-xs tracking-wide text-muted-foreground">
-            Showing {data.data.length} of {data.meta.totalResults.toLocaleString()} films
-            {activeGenreName ? ` in ${activeGenreName}` : ''}
-          </p>
-        </>
-      )}
+      <MovieRail title="Trending" data={trending.data} loading={trending.isLoading} error={trending.error} onRetry={() => void trending.mutate()} />
+      <MovieRail title="New" data={latest.data} loading={latest.isLoading} error={latest.error} onRetry={() => void latest.mutate()} />
     </section>
   )
 }

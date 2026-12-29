@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeftIcon, ClockIcon, StarIcon } from 'lucide-react'
+import { ArrowLeftIcon, ClockIcon, StarIcon, DownloadIcon } from 'lucide-react'
 import { MovieGrid } from '@/components/movie-grid'
 import { MoviePlayer } from '@/components/movie-player'
 import { Badge } from '@/components/ui/badge'
@@ -55,7 +55,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
   return (
     <div>
-      <section className="relative isolate overflow-hidden">
+      <section className="relative isolate mx-4 mt-4 max-w-7xl overflow-hidden rounded-3xl border border-border sm:mx-8 xl:mx-auto">
         {movie.backdropUrl && (
           <Image
             src={movie.backdropUrl}
@@ -63,7 +63,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
             fill
             priority
             sizes="100vw"
-            className="-z-20 object-cover object-center opacity-50"
+            className="-z-20 object-cover object-center opacity-70"
           />
         )}
         <div
@@ -100,7 +100,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
-                <h1 className="font-serif text-4xl leading-[1.02] font-bold text-balance sm:text-5xl md:text-6xl">
+                <h1 className="font-serif text-3xl leading-tight text-balance sm:text-4xl md:text-5xl">
                   {movie.title}
                 </h1>
                 {movie.tagline && (
@@ -135,7 +135,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
                     <Badge
                       key={genre.id}
                       variant="outline"
-                      className="h-6 px-2.5 text-muted-foreground"
+                      className="h-9 bg-black/30 px-4"
                     >
                       {genre.name}
                     </Badge>
@@ -154,6 +154,12 @@ export default async function MoviePage({ params }: MoviePageProps) {
                   Directed by <span className="text-foreground">{movie.director}</span>
                 </p>
               )}
+
+              <div className="pt-2">
+                <Link href={`/downloads?movie=${movie.id}`} className="pill pill-solid">
+                  <DownloadIcon aria-hidden="true" className="size-4" /> Download
+                </Link>
+              </div>
             </div>
           </div>
         </div>
@@ -163,8 +169,8 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
       {movie.cast.length > 0 && (
         <section className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
-          <h2 className="pb-5 font-serif text-2xl font-semibold">Cast</h2>
-          <ul className="flex gap-5 overflow-x-auto pb-2">
+          <h2 className="pb-5 font-serif text-lg">Cast</h2>
+          <ul className="panel flex gap-5 overflow-x-auto p-5">
             {movie.cast.map((member) => (
               <li
                 key={member.id}
@@ -203,7 +209,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
       {movie.similar.length > 0 && (
         <section className="mx-auto w-full max-w-6xl px-5 pb-20 sm:px-8">
           <Separator className="mb-10" />
-          <h2 className="pb-6 font-serif text-2xl font-semibold">If you liked this</h2>
+          <h2 className="pb-6 font-serif text-lg">If you liked this</h2>
           <MovieGrid movies={movie.similar} />
         </section>
       )}
