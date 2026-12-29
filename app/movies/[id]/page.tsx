@@ -1,0 +1,212 @@
+import type { Metadata } from 'next'
+import Image from 'next/image'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { ArrowLeftIcon, ClockIcon, StarIcon } from 'lucide-react'
+import { MovieGrid } from '@/components/movie-grid'
+import { MoviePlayer } from '@/components/movie-player'
+import { Badge } from '@/components/ui/badge'
+import { Separator } from '@/components/ui/separator'
+import { formatRuntime } from '@/lib/format'
+import { getMovieDetail, TmdbError } from '@/lib/tmdb'
+import type { MovieDetail } from '@/lib/types'
+
+type MoviePageProps = {
+  params: Promise<{ id: string }>
+}
+
+function parseMovieId(raw: string): number | null {
+  const id = Number(raw)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+export async function generateMetadata({ params }: MoviePageProps): Promise<Metadata> {
+  const { id } = await params
+  const movieId = parseMovieId(id)
+  if (!movieId) return { title: 'Film not found' }
+
+  try {
+    const movie = await getMovieDetail(movieId)
+    return {
+      title: movie.title,
+      description: movie.overview
+        ? movie.overview.slice(0, 155)
+        : `Details, cast and similar films for ${movie.title}.`,
+    }
+  } catch {
+    return { title: 'Film' }
+  }
+}
+
+export default async function MoviePage({ params }: MoviePageProps) {
+  const { id } = await params
+  const movieId = parseMovieId(id)
+  if (!movieId) notFound()
+
+  let movie: MovieDetail
+  try {
+    movie = await getMovieDetail(movieId)
+  } catch (error) {
+    if (error instanceof TmdbError && error.status === 404) notFound()
+    throw error
+  }
+
+  const runtime = formatRuntime(movie.runtime)
+
+  return (
+    <div>
+      <section className="relative isolate overflow-hidden">
+        {movie.backdropUrl && (
+          <Image
+            src={movie.backdropUrl}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="-z-20 object-cover object-center opacity-50"
+          />
+        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-linear-to-t from-background via-background/85 to-background/40"
+        />
+
+        <div className="mx-auto w-full max-w-6xl px-5 pt-8 pb-12 sm:px-8 md:pb-16">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <ArrowLeftIcon aria-hidden="true" className="size-4" />
+            All films
+          </Link>
+
+          <div className="mt-8 grid gap-8 md:grid-cols-[260px_1fr] md:gap-12">
+            <div className="relative mx-auto aspect-2/3 w-52 overflow-hidden rounded-2xl bg-muted shadow-2xl shadow-black/50 ring-1 ring-border sm:w-60 md:mx-0 md:w-full">
+              {movie.posterUrl ? (
+                <Image
+                  src={movie.posterUrl}
+                  alt={`${movie.title} poster`}
+                  fill
+                  priority
+                  sizes="(max-width: 768px) 240px, 260px"
+                  className="object-cover"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center p-4 text-center font-serif text-xl text-muted-foreground">
+                  {movie.title}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2">
+                <h1 className="font-serif text-4xl leading-[1.02] font-bold text-balance sm:text-5xl md:text-6xl">
+                  {movie.title}
+                </h1>
+                {movie.tagline && (
+                  <p className="font-serif text-lg text-muted-foreground italic">
+                    {movie.tagline}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted-foreground">
+                {movie.year && <span>{movie.year}</span>}
+                {runtime && (
+                  <span className="flex items-center gap-1.5">
+                    <ClockIcon aria-hidden="true" className="size-4" />
+                    {runtime}
+                  </span>
+                )}
+                {movie.rating > 0 && (
+                  <span className="flex items-center gap-1.5 text-foreground">
+                    <StarIcon aria-hidden="true" className="size-4 fill-primary text-primary" />
+                    {movie.rating.toFixed(1)}
+                    <span className="text-muted-foreground">
+                      ({movie.voteCount.toLocaleString()} votes)
+                    </span>
+                  </span>
+                )}
+              </div>
+
+              {movie.genres.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {movie.genres.map((genre) => (
+                    <Badge
+                      key={genre.id}
+                      variant="outline"
+                      className="h-6 px-2.5 text-muted-foreground"
+                    >
+                      {genre.name}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+
+              {movie.overview && (
+                <p className="max-w-2xl text-base leading-relaxed text-foreground/90">
+                  {movie.overview}
+                </p>
+              )}
+
+              {movie.director && (
+                <p className="text-sm text-muted-foreground">
+                  Directed by <span className="text-foreground">{movie.director}</span>
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <MoviePlayer movieId={movie.id} movieTitle={movie.title} />
+
+      {movie.cast.length > 0 && (
+        <section className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
+          <h2 className="pb-5 font-serif text-2xl font-semibold">Cast</h2>
+          <ul className="flex gap-5 overflow-x-auto pb-2">
+            {movie.cast.map((member) => (
+              <li
+                key={member.id}
+                className="flex w-24 flex-none flex-col items-center gap-2 text-center"
+              >
+                <div className="relative size-20 overflow-hidden rounded-full bg-muted ring-1 ring-border">
+                  {member.profileUrl ? (
+                    <Image
+                      src={member.profileUrl}
+                      alt={member.name}
+                      fill
+                      sizes="80px"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="flex size-full items-center justify-center font-serif text-2xl text-muted-foreground"
+                    >
+                      {member.name.charAt(0)}
+                    </span>
+                  )}
+                </div>
+                <div>
+                  <p className="text-sm leading-tight font-medium">{member.name}</p>
+                  {member.character && (
+                    <p className="text-xs text-muted-foreground">{member.character}</p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {movie.similar.length > 0 && (
+        <section className="mx-auto w-full max-w-6xl px-5 pb-20 sm:px-8">
+          <Separator className="mb-10" />
+          <h2 className="pb-6 font-serif text-2xl font-semibold">If you liked this</h2>
+          <MovieGrid movies={movie.similar} />
+        </section>
+      )}
+    </div>
+  )
+}
