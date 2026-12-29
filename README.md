@@ -13,7 +13,7 @@ The TMDB credential is read only by server routes and must not use a `NEXT_PUBLI
 
 ## Playback
 
-The player resolves a TMDB movie ID through the configured SuperEmbed endpoint in `app/api/player/[id]/route.ts`. Playback depends on that external service being reachable and returning a supported stream. Only distribute or stream media you are authorized to use.
+The player resolves a TMDB movie ID through the configured SuperEmbed endpoint in `app/api/player/[id]/route.ts`. Playback depends on that external service being reachable and returning a supported stream. Provider menus, ads, and security challenges remain controlled by the provider; this app does not hide or bypass them. Only distribute or stream media you are authorized to use.
 
 ## Deploying to Render
 

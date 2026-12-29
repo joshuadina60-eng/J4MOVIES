@@ -12,11 +12,13 @@ export function MoviePlayer({ movieId, movieTitle }: MoviePlayerProps) {
   const [playerUrl, setPlayerUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [frameLoaded, setFrameLoaded] = useState(false)
 
   async function startPlayback() {
     setLoading(true)
     setError(null)
     setPlayerUrl(null)
+    setFrameLoaded(false)
     try {
       const response = await fetch(`/api/player/${movieId}`, { cache: 'no-store' })
       const data = await response.json()
@@ -49,13 +51,24 @@ export function MoviePlayer({ movieId, movieTitle }: MoviePlayerProps) {
 
       {playerUrl ? (
         <div className="relative aspect-video w-full overflow-hidden rounded-md bg-black ring-1 ring-primary/35 shadow-[0_24px_70px_-30px_rgba(0,0,0,0.9)]">
+          {!frameLoaded && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-center text-white">
+              <LoaderCircleIcon className="size-8 animate-spin text-primary" />
+              <p className="text-sm">Connecting to the player…</p>
+              <p className="max-w-sm px-4 text-xs text-white/60">
+                The video provider may take a moment to respond.
+              </p>
+            </div>
+          )}
           <iframe
+            key={playerUrl}
             src={playerUrl}
             title={`Watch ${movieTitle}`}
             className="absolute inset-0 size-full"
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
-            referrerPolicy="origin"
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={() => setFrameLoaded(true)}
           />
         </div>
       ) : (
