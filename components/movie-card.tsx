@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { StarIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import type { MovieSummary } from '@/lib/types'
 
 export function MovieCard({
@@ -16,7 +17,7 @@ export function MovieCard({
         href={`/movies/${movie.id}`}
         className="flex flex-col gap-3 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
-        <div className="relative aspect-2/3 overflow-hidden rounded-xl bg-muted ring-1 ring-primary/15 transition duration-300 group-hover:ring-primary/60">
+        <div className="relative aspect-2/3 overflow-hidden rounded-md bg-muted ring-1 ring-primary/15 transition duration-300 group-hover:ring-primary/60">
           {movie.posterUrl ? (
             <Image
               src={movie.posterUrl}
@@ -31,12 +32,18 @@ export function MovieCard({
               {movie.title}
             </div>
           )}
+          {movie.rating > 0 && (
+            <Badge className="absolute top-2 right-2 gap-1 border border-border/60 bg-background/85 text-foreground backdrop-blur-sm">
+              <StarIcon className="fill-primary text-primary" />
+              {movie.rating.toFixed(1)}
+            </Badge>
+          )}
         </div>
         <div className="flex flex-col gap-0.5 px-0.5">
-          {movie.rating > 0 && <p className="flex items-center gap-1 text-xs text-muted-foreground"><StarIcon aria-hidden="true" className="size-3" />{movie.rating.toFixed(1)}</p>}
-          <h3 className="font-sans text-sm leading-snug font-semibold text-balance transition-colors group-hover:text-primary">
+          <h3 className="font-serif text-lg leading-snug font-semibold text-balance transition-colors group-hover:text-primary">
             {movie.title}
           </h3>
+          <p className="text-xs text-muted-foreground">{movie.year ?? 'Unreleased'}</p>
         </div>
       </Link>
     </article>

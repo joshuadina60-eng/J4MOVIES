@@ -1,33 +1,74 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { PlayIcon } from 'lucide-react'
+import { StarIcon } from 'lucide-react'
+import { buttonVariants } from '@/components/ui/button'
 import type { MovieSummary } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
-export function FeaturedHero({ movie, sideMovies = [] }: { movie: MovieSummary; sideMovies?: MovieSummary[] }) {
+export function FeaturedHero({ movie }: { movie: MovieSummary }) {
   return (
-    <section className="mx-auto grid w-full max-w-7xl gap-6 px-5 pt-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Link href={`/movies/${movie.id}`} className="relative isolate flex min-h-[300px] items-end justify-between gap-4 overflow-hidden rounded-3xl bg-muted p-6 md:min-h-[380px] md:p-9">
-        {movie.backdropUrl && <Image src={movie.backdropUrl} alt="" fill priority sizes="(max-width: 1024px) 100vw, 900px" className="-z-20 object-cover" />}
-        <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent" />
-        <div>
-          <p className="text-sm">{movie.year}</p>
-          <h1 className="mt-1 font-serif text-3xl text-balance md:text-4xl">{movie.title}</h1>
-          {movie.rating > 0 && <p className="mt-2 text-sm">★ {movie.rating.toFixed(1)}</p>}
+    <section className="relative isolate overflow-hidden border-b border-border/70">
+      {movie.backdropUrl && (
+        <Image
+          src={movie.backdropUrl}
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="-z-20 object-cover object-center opacity-70"
+        />
+      )}
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-linear-to-t from-background via-background/75 to-background/25"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 -z-10 bg-linear-to-r from-background via-background/55 to-transparent"
+      />
+
+      <div className="mx-auto flex min-h-[540px] w-full max-w-6xl flex-col justify-end px-5 pt-24 pb-14 sm:px-8 md:min-h-[620px] md:pb-20">
+        <div className="flex max-w-2xl flex-col gap-5">
+          <p className="flex items-center gap-2 text-xs font-medium tracking-[0.2em] text-primary uppercase">
+            <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-accent" />
+            Trending this week
+          </p>
+          <h1 className="font-serif text-5xl leading-[0.95] font-bold text-balance sm:text-6xl md:text-7xl">
+            {movie.title}
+          </h1>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            {movie.year && <span>{movie.year}</span>}
+            {movie.rating > 0 && (
+              <span className="flex items-center gap-1.5 text-foreground">
+                <StarIcon aria-hidden="true" className="size-4 fill-primary text-primary" />
+                {movie.rating.toFixed(1)}
+              </span>
+            )}
+          </div>
+          {movie.overview && (
+            <p className="line-clamp-3 max-w-xl text-base leading-relaxed text-foreground/85">
+              {movie.overview}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link
+              href={`/movies/${movie.id}`}
+              className={cn(buttonVariants({ size: 'lg' }), 'h-10 rounded-full px-5')}
+            >
+              View film
+            </Link>
+            <Link
+              href="#browse"
+              className={cn(
+                buttonVariants({ variant: 'outline', size: 'lg' }),
+                'h-10 rounded-full bg-background/40 px-5 backdrop-blur-sm hover:bg-background/70',
+              )}
+            >
+              Browse the catalog
+            </Link>
+          </div>
         </div>
-        <span className="flex h-16 w-20 shrink-0 items-center justify-center rounded-full border border-white/20 bg-black/30 backdrop-blur-md md:w-28"><PlayIcon aria-hidden="true" className="size-8" /></span>
-      </Link>
-      <aside className="flex flex-col gap-4">
-        <h2 className="font-serif text-lg">Popular now</h2>
-        {sideMovies.map((item) => (
-          <Link key={item.id} href={`/movies/${item.id}`} className="flex items-center gap-4">
-            <div className="relative flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-muted">
-              {item.backdropUrl && <Image src={item.backdropUrl} alt="" fill sizes="128px" className="object-cover" />}
-              <span className="relative rounded-full bg-black/55 p-2"><PlayIcon aria-hidden="true" className="size-4" /></span>
-            </div>
-            <div className="min-w-0"><p className="truncate">{item.title}</p><p className="mt-2 text-xs text-muted-foreground">★ {item.rating.toFixed(1)}</p></div>
-          </Link>
-        ))}
-      </aside>
+      </div>
     </section>
   )
 }

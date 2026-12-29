@@ -55,7 +55,13 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
 
   return (
     <div className="flex flex-col gap-10">
-      <header className="panel px-6 pt-10 pb-6"><h1 className="font-serif text-3xl sm:text-4xl">Find a film</h1></header>
+      <header className="flex flex-col gap-3">
+        <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">Search</p>
+        <h1 className="font-serif text-4xl font-bold text-balance sm:text-5xl">Find a film</h1>
+        <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
+          Search the J4 MOVIES collection by title, then settle in for a classic.
+        </p>
+      </header>
 
       <form
         role="search"
@@ -76,7 +82,7 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by film title…"
           autoComplete="off"
-          className="h-13 w-full rounded-full border-input bg-white/5 pr-4 pl-12 text-base placeholder:text-muted-foreground/80 md:text-base"
+          className="h-13 w-full rounded-full border-input bg-card/60 pr-4 pl-12 text-base placeholder:text-muted-foreground/80 md:text-base"
         />
       </form>
 
@@ -93,14 +99,18 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
       </p>
 
       {!searchKey ? (
-        <div className="flex flex-col items-start gap-4 panel p-6">
+        <div className="flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border p-6 sm:p-8">
+          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
+            Type a film title to search the catalog, or jump in with one of these:
+          </p>
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((suggestion) => (
               <Button
                 key={suggestion}
                 type="button"
+                size="sm"
                 variant="outline"
-                className="h-11 rounded-full px-5"
+                className="rounded-full px-3.5"
                 onClick={() => setQuery(suggestion)}
               >
                 {suggestion}

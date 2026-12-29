@@ -2,7 +2,6 @@ import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
-import { AdGuard } from '@/components/ad-guard'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -37,7 +36,6 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <AdGuard />
         <SiteHeader />
         <main id="main" className="flex-1">
           {children}

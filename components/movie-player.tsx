@@ -116,7 +116,7 @@ export function MoviePlayer({ movieId, movieTitle }: MoviePlayerProps) {
           ) : !playerUrl ? null : direct ? (
             <video autoPlay ref={videoRef} src={playerUrl} className="size-full object-contain" playsInline controls={false} onLoadedData={() => setFrameLoaded(true)} onLoadedMetadata={e => setDuration(e.currentTarget.duration)} onTimeUpdate={e => setTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} style={{ filter: `brightness(${brightness})` }} onClick={togglePlay}>{subs.map(t => <track key={t.src} kind="subtitles" label={t.label} srcLang={t.lang} src={t.src} />)}</video>
           ) : (
-            <iframe key={playerUrl} src={playerUrl} title={`Watch ${movieTitle}`} className="absolute inset-0 size-full border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" sandbox="allow-scripts allow-same-origin allow-forms allow-presentation allow-downloads" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setFrameLoaded(true)} />
+            <iframe key={playerUrl} src={playerUrl} title={`Watch ${movieTitle}`} className="absolute inset-0 size-full border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" onLoad={() => setFrameLoaded(true)} />
           )}
           {!intro && !frameLoaded && <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black text-center text-white"><LoaderCircleIcon className="size-9 animate-spin text-primary"/><p className="text-sm">Preparing your movie…</p></div>}
           {direct && <>
