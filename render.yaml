@@ -3,7 +3,7 @@ services:
     name: j4movies
     runtime: node
     plan: free
-    buildCommand: npm install --global pnpm@12.3.4 && pnpm install --frozen-lockfile && pnpm build
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
     startCommand: pnpm start
     healthCheckPath: /
     envVars:
