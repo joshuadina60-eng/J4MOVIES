@@ -1,0 +1,42 @@
+LATEST UPDATE (one-tap download)
+=================================
+Modified:
+- CHANGED-FILES.txt
+- DOWNLOADS.md
+- TESTING.md
+- app/downloads/page.tsx
+- components/download-panel.tsx
+
+What changed
+------------
+- Download is one tap: opening /downloads?movie=... (from the movie page
+  Download pill, the player Download button or the inline panel) starts the
+  server job at once. The server scans the registered file (FFprobe), makes a
+  watermarked MP4 (FFmpeg), and the browser download starts automatically.
+- No admin approval step per download. The admin token + rights confirmation
+  are only needed once, when a file is registered in /admin.
+- "Save file" stays as the fallback for mobile browsers that block automatic
+  downloads, and "Download again" re-saves the prepared file.
+- Progress text is user-friendly: "Scanning the movie...", "Preparing your
+  download...", "Download started".
+- Fixed the long container label on narrow screens (shows MOV instead of the
+  full FFmpeg container list).
+
+Not added
+---------
+- No scraping of streaming sites, embed pages or third-party hosts, and no
+  stream extraction or DRM bypass. Downloads only use files already in the
+  J4 MOVIES library (uploaded by the owner, or a direct file on an
+  allow-listed host with registered rights). Titles without a registered
+  source show "Download unavailable".
+
+Tested (dev server, FFmpeg 7.0.2, Chromium via agent-browser)
+--------------------------------------------------------------
+- Uploaded a synthetic 6 s 1280x720 H.264/AAC clip as movie 603, opened
+  /downloads?movie=603: job ran, browser saved "The Matrix (1999).mp4"
+  automatically, SHA-256 matched the server output, watermark visible.
+- Movie page Download pill -> automatic download; TV episode key
+  tv:1396:1:1 -> attachment "Breaking Bad (2008).mp4"; player playback OK;
+  mobile 375px with no horizontal overflow; invalid id and no-source states.
+- pnpm typecheck clean, pnpm test 22/22, pnpm build (see TESTING.md).
+- Test catalog entries and uploaded files removed (catalog is {} again).

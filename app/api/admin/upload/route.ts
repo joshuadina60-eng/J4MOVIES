@@ -1,71 +1,165 @@
+import { randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
-import { NextRequest, NextResponse } from 'next/server'
+import { pipeline } from 'node:stream/promises'
+import type { NextRequest } from 'next/server'
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { authorizeAdmin, canMutateWithSession } from '@/lib/admin-guard'
+import { clientIp, parseQuery } from '@/lib/api'
+import { allowedHosts, mediaRoot, upsertSource } from '@/lib/catalog'
+import { limits, MEDIA_MANAGEMENT_UNAVAILABLE, mediaManagementAvailable } from '@/lib/config'
+import {
+  catalogKeyFor,
+  extensionOf,
+  isAllowedVideoExtension,
+  validateRemoteVideoUrl,
+  VIDEO_EXTENSIONS,
+} from '@/lib/media-rules'
+import { ProbeError, probeLocalFile } from '@/lib/probe'
+import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
-const json = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { 'Cache-Control': 'no-store' } })
-const extensions = new Set(['.mp4', '.m4v', '.webm', '.mov'])
+const noStore = { 'Cache-Control': 'no-store' }
+const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status, headers: noStore })
 
-function authorised(request: NextRequest) {
-  const secret = process.env.J4_ADMIN_UPLOAD_TOKEN || ''
-  const supplied = request.headers.get('authorization') || ''
-  const expected = `Bearer ${secret}`
-  if (!secret || supplied.length !== expected.length) return false
-  return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))
-}
+const paramsSchema = z.object({
+  movie: z.string().regex(/^\d{1,12}$/, 'movie must be a TMDB id'),
+  type: z.enum(['movie', 'tv']).default('movie'),
+  season: z.coerce.number().int().min(1).max(200).optional(),
+  episode: z.coerce.number().int().min(1).max(5000).optional(),
+  mode: z.enum(['upload', 'link']).default('upload'),
+  title: z.string().trim().min(1).max(180),
+  year: z.coerce.number().int().min(1888).max(2200),
+  rights: z.string().trim().min(1).max(500),
+  rightsConfirmed: z.literal('true'),
+  url: z.string().max(2048).optional(),
+  filename: z.string().max(255).optional(),
+})
+
+type UploadParams = z.infer<typeof paramsSchema>
 
 export async function POST(request: NextRequest) {
-  if (!authorised(request)) return json('Admin upload is not authorised. Configure J4_ADMIN_UPLOAD_TOKEN on your server.', 401)
-  const params = request.nextUrl.searchParams
-  const id = params.get('movie') || ''
-  const title = (params.get('title') || '').trim()
-  const year = Number(params.get('year'))
-  const rights = (params.get('rights') || '').trim()
-  const filename = (params.get('filename') || 'movie.mp4').split(/[\\/]/).pop() || 'movie.mp4'
-  const ext = path.extname(filename).toLowerCase()
-  if (!/^\d{1,12}$/.test(id) || !title || title.length > 180 || !Number.isInteger(year) || year < 1888 || year > 2200 || !rights || rights.length > 500 || !extensions.has(ext)) {
-    return json('Provide a numeric movie ID, title, valid year, rights confirmation, and MP4/M4V/WebM/MOV file.', 400)
-  }
-  const contentType = request.headers.get('content-type') || ''
-  if (!contentType.toLowerCase().startsWith('video/') && contentType !== 'application/octet-stream') return json('Send the raw video file as the request body.', 415)
-  if (!request.body) return json('No movie file was received.', 400)
+  if (!authorizeAdmin(request)) return fail('Admin authorisation is required.', 401)
+  if (!canMutateWithSession(request)) return fail('Cross-origin admin requests are not allowed.', 403)
+  if (!mediaManagementAvailable()) return fail(MEDIA_MANAGEMENT_UNAVAILABLE, 501)
 
-  const root = path.join(process.cwd(), 'public', 'media')
+  const limit = rateLimit(`admin-upload:${clientIp(request)}`, 20, 10 * 60_000)
+  if (!limit.allowed) return fail('Too many admin uploads. Try again later.', 429)
+
+  const parsed = parseQuery(paramsSchema, Object.fromEntries(request.nextUrl.searchParams))
+  if (!parsed.ok) return fail(parsed.message, 400)
+
+  const input = parsed.data
+  const key = catalogKeyFor(Number(input.movie), input.type, input.season, input.episode)
+  if (!key) return fail('TV sources require a valid season and episode number.', 400)
+
+  if (input.mode === 'link') return registerLink(key, input)
+  return registerUpload(request, key, input)
+}
+
+async function registerLink(key: string, input: UploadParams) {
+  const url = validateRemoteVideoUrl(input.url ?? '', allowedHosts())
+  if (!url) {
+    return fail(
+      `Enter an HTTPS direct video URL (${VIDEO_EXTENSIONS.join(', ')}) on a host listed in DOWNLOAD_ALLOWED_HOSTS.`,
+      400,
+    )
+  }
+  try {
+    await upsertSource(key, { title: input.title, year: input.year, rights: input.rights, src: url.toString() })
+    return NextResponse.json(
+      { ok: true, content: key, title: input.title, source: 'approved-direct-file' },
+      { headers: noStore },
+    )
+  } catch (error) {
+    console.error('[J4] Direct-file registration failed:', error instanceof Error ? error.message : error)
+    return fail('Could not save the authorised source to the server catalog.', 500)
+  }
+}
+
+async function registerUpload(request: NextRequest, key: string, input: UploadParams) {
+  const filename = (input.filename ?? '').split(/[\\/]/).pop() ?? ''
+  const extension = extensionOf(filename)
+  if (!filename || filename.length > 200 || !isAllowedVideoExtension(extension)) {
+    return fail(`Upload a ${VIDEO_EXTENSIONS.join(', ')} file.`, 400)
+  }
+
+  const contentType = (request.headers.get('content-type') || '').toLowerCase()
+  if (!contentType.startsWith('video/') && !contentType.startsWith('application/octet-stream')) {
+    return fail('Send the raw video file as the request body.', 415)
+  }
+  if (!request.body) return fail('No video file was received.', 400)
+
+  const maxBytes = limits.maxUploadBytes()
+  const declared = Number(request.headers.get('content-length') || 0)
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return fail('This file exceeds the configured upload limit.', 413)
+  }
+
+  const root = mediaRoot()
   await mkdir(root, { recursive: true })
-  const safeId = id
-  const storedName = `${safeId}-${randomUUID()}${ext}`
+  const storedName = `${input.movie}-${randomUUID()}${extension}`
   const finalPath = path.join(root, storedName)
   const tempPath = `${finalPath}.uploading`
-  const maxBytes = Number(process.env.J4_MAX_UPLOAD_BYTES || 21474836480)
-  const declared = Number(request.headers.get('content-length') || 0)
-  if (declared > maxBytes) return json('Movie file exceeds the configured upload limit.', 413)
+
   let received = 0
   const source = Readable.fromWeb(request.body as import('node:stream/web').ReadableStream)
-  source.on('data', (chunk: Buffer) => { received += chunk.length; if (received > maxBytes) source.destroy(new Error('UPLOAD_LIMIT')) })
+  source.on('data', (chunk: Buffer) => {
+    received += chunk.length
+    if (received > maxBytes) source.destroy(new Error('UPLOAD_LIMIT'))
+  })
+
   try {
     await pipeline(source, createWriteStream(tempPath, { flags: 'wx' }))
-    if (!received) throw new Error('EMPTY_UPLOAD')
+    if (received <= 0) throw new Error('EMPTY_UPLOAD')
+
+    const probe = await probeLocalFile(tempPath)
+    if (!probe.video) throw new Error('NOT_VIDEO')
+
     await rename(tempPath, finalPath)
-    const catalogPath = path.join(process.cwd(), 'content', 'catalog.json')
-    const catalog = JSON.parse(await readFile(catalogPath, 'utf8')) as Record<string, unknown>
-    catalog[id] = { title, year, rights, src: `/media/${storedName}` }
-    const nextPath = `${catalogPath}.${randomUUID()}.tmp`
-    await writeFile(nextPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8')
-    await rename(nextPath, catalogPath)
-    return NextResponse.json({ ok: true, movie: id, title, bytes: received, download: `/api/download?movie=${encodeURIComponent(id)}&file=1` }, { headers: { 'Cache-Control': 'no-store' } })
+    try {
+      await upsertSource(key, { title: input.title, year: input.year, rights: input.rights, src: `/media/${storedName}` })
+    } catch (error) {
+      await rm(finalPath, { force: true }).catch(() => {})
+      throw error
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        content: key,
+        title: input.title,
+        bytes: received,
+        probe: {
+          container: probe.container,
+          duration: probe.duration,
+          width: probe.video.width,
+          height: probe.video.height,
+          videoCodec: probe.video.codec,
+        },
+      },
+      { headers: noStore },
+    )
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => {})
-    await rm(finalPath, { force: true }).catch(() => {})
-    const message = (error as Error).message
-    if (message === 'UPLOAD_LIMIT') return json('Movie file exceeds the configured upload limit.', 413)
-    if (message === 'EMPTY_UPLOAD') return json('The uploaded movie file is empty.', 400)
-    console.error('J4 admin movie upload failed:', error)
-    return json('Upload failed. Check that the server disk is writable and persistent.', 500)
+    const message = error instanceof Error ? error.message : ''
+    if (message === 'UPLOAD_LIMIT') return fail('This file exceeds the configured upload limit.', 413)
+    if (message === 'EMPTY_UPLOAD') return fail('The uploaded file is empty.', 400)
+    if (message === 'NOT_VIDEO') return fail('The uploaded file does not contain a playable video stream.', 415)
+    if (error instanceof ProbeError) {
+      return fail(
+        error.code === 'ffprobe-missing'
+          ? 'FFprobe is not available on this server, so uploads cannot be verified.'
+          : 'The uploaded file could not be inspected.',
+        422,
+      )
+    }
+    console.error('[J4] Admin upload failed:', error)
+    return fail('Upload failed. Check that the server disk is writable and has enough space.', 500)
   }
 }

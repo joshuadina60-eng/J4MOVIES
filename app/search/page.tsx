@@ -3,20 +3,21 @@ import { SearchClient } from '@/components/search-client'
 
 export const metadata: Metadata = {
   title: 'Search',
-  description: 'Search the J4 MOVIES film catalog by title.',
+  description: 'Search movies, series and anime by title.',
 }
 
 type SearchPageProps = {
-  searchParams: Promise<{ q?: string | string[] }>
+  searchParams: Promise<{ q?: string | string[]; type?: string }>
 }
 
 export default async function SearchPage({ searchParams }: SearchPageProps) {
-  const { q } = await searchParams
+  const { q, type } = await searchParams
   const initialQuery = typeof q === 'string' ? q.slice(0, 100) : ''
+  const initialType = type === 'tv' || type === 'movie' ? type : 'all'
 
   return (
     <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:px-8 md:py-20">
-      <SearchClient initialQuery={initialQuery} />
+      <SearchClient initialQuery={initialQuery} initialType={initialType} />
     </div>
   )
 }
