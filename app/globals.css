@@ -122,3 +122,98 @@ body { overflow-x: clip; }
 .j4-shell::after { bottom: 0; border-top: 1px solid rgba(255,255,255,.55); border-radius: 48% 50% 0 0; box-shadow: 0 -10px 24px -22px white; transform: rotate(-2deg); }
 .j4-glow { background: radial-gradient(ellipse at 12% 45%, rgba(255,255,255,.11), transparent 28%), radial-gradient(ellipse at 95% 8%, rgba(255,255,255,.1), transparent 24%), #030303; }
 @media (max-width: 640px) { .j4-shell::before, .j4-shell::after { height: 80px; } }
+
+/* Cinematic welcome screen shown before a screening starts. */
+.j4-intro {
+  background:
+    radial-gradient(ellipse at 50% 118%, rgba(229, 9, 20, 0.24), transparent 62%),
+    radial-gradient(ellipse at 50% -10%, rgba(255, 255, 255, 0.06), transparent 55%),
+    #040404;
+  isolation: isolate;
+}
+.j4-intro::before {
+  content: "";
+  position: absolute;
+  inset: -22%;
+  z-index: -1;
+  background:
+    conic-gradient(from 196deg at 26% 0%, transparent 0deg, rgba(229, 9, 20, 0.2) 20deg, transparent 48deg),
+    conic-gradient(from 116deg at 76% 0%, transparent 0deg, rgba(255, 255, 255, 0.1) 16deg, transparent 44deg);
+  filter: blur(8px);
+  animation: j4-intro-sweep 3.2s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.j4-intro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.8) 100%);
+  pointer-events: none;
+}
+.j4-intro-scan {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.35));
+  animation: j4-intro-scan 2.2s linear infinite alternate;
+  pointer-events: none;
+}
+.j4-intro-letter {
+  display: inline-block;
+  opacity: 0;
+  animation: j4-intro-drop 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.j4-intro-title { filter: drop-shadow(0 0 24px rgba(229, 9, 20, 0.5)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.35)); }
+.j4-intro-logo {
+  animation: j4-intro-reveal 0.42s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+}
+.j4-player-in {
+  animation: j4-player-in 0.18s ease-out both;
+}
+@keyframes j4-intro-sweep {
+  0% { transform: translate3d(-4%, 0, 0) rotate(-1.6deg); opacity: 0.7; }
+  100% { transform: translate3d(4%, 0, 0) rotate(1.6deg); opacity: 1; }
+}
+@keyframes j4-intro-scan {
+  0% { transform: translateY(14%); opacity: 0.2; }
+  100% { transform: translateY(86%); opacity: 0.55; }
+}
+@keyframes j4-intro-drop {
+  0% { opacity: 0; transform: translate3d(0, -0.95em, 0) scale(1.3); filter: blur(8px); }
+  62% { opacity: 1; transform: translate3d(0, 0.07em, 0) scale(1); filter: blur(0); }
+  82% { transform: translate3d(0, -0.045em, 0); }
+  100% { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes j4-intro-reveal {
+  0% { opacity: 0; transform: scale(0.82); filter: blur(14px); }
+  55% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+@keyframes j4-player-in {
+  0% { opacity: 0; transform: scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes j4-play-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.4); }
+  50% { box-shadow: 0 0 0 16px rgba(229, 9, 20, 0); }
+}
+.j4-play-pulse { animation: j4-play-pulse 1.8s ease-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .j4-intro::before,
+  .j4-intro-scan,
+  .j4-intro-logo,
+  .j4-player-in,
+  .j4-play-pulse { animation: none; }
+  .j4-intro-letter { animation: none; opacity: 1; }
+}
+
+/* Slider used inside the player overlay. */
+.j4-range { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; }
+.j4-range::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); }
+.j4-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; margin-top: -5px; height: 14px; width: 14px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.28); }
+.j4-range::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.28); }
+.j4-range::-moz-range-thumb { height: 14px; width: 14px; border: 0; border-radius: 999px; background: var(--primary); }
+.j4-range:disabled { cursor: default; opacity: 0.5; }

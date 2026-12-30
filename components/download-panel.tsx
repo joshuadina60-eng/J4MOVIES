@@ -24,6 +24,8 @@ type DownloadMetadata = {
 
 type DownloadInfo = {
   available: boolean
+  direct?: boolean
+  directUrl?: string
   title: string
   year: number
   metadata: DownloadMetadata
@@ -196,6 +198,36 @@ export function DownloadPanel({
 
   const start = useCallback(async () => {
     if (!query || !info || busyRef.current) return
+    if (info.direct && info.directUrl) {
+      busyRef.current = true
+      setStarting(true)
+      setError('')
+      setCancelled(false)
+      setJob(null)
+      setReadyUrl('')
+      try {
+        // Confirm the authorised file is actually available before saving it,
+        // so a failed request is reported instead of pretending it started.
+        const response = await fetch(info.directUrl, { cache: 'no-store' })
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}))
+          throw new Error(body?.error || 'The authorised file could not be downloaded.')
+        }
+        await response.body?.cancel().catch(() => {})
+        setReadyUrl(info.directUrl)
+        setStarting(false)
+        busyRef.current = false
+        if (autoSavedRef.current !== 'direct') {
+          autoSavedRef.current = 'direct'
+          triggerBrowserSave(info.directUrl)
+        }
+      } catch (reason) {
+        setStarting(false)
+        busyRef.current = false
+        setError(reason instanceof Error ? reason.message : 'Download failed.')
+      }
+      return
+    }
     busyRef.current = true
     const controller = new AbortController()
     requestRef.current?.abort()

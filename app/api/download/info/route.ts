@@ -32,19 +32,21 @@ export async function GET(request: NextRequest) {
   }
 
   if (source.blob) {
-    if (!downloadProcessingAvailable()) {
-      return fail(
-        'Watermarked downloads are prepared with FFmpeg on a Node server. On this deployment the title streams directly from Blob storage in the player.',
-        409,
-      )
+    const direct = !downloadProcessingAvailable()
+    const fileQuery = new URLSearchParams({ id: String(id), type })
+    if (type === 'tv' && season && episode) {
+      fileQuery.set('season', String(season))
+      fileQuery.set('episode', String(episode))
     }
     return NextResponse.json(
       {
         available: true,
+        direct,
+        directUrl: direct ? `/api/download/file?${fileQuery.toString()}` : undefined,
         title: source.title,
         year: source.year,
         metadata: {
-          container: extensionOf(source.blob.url).slice(1).toUpperCase() || 'VIDEO',
+          container: extensionOf(source.blob.pathname || source.blob.url).slice(1).toUpperCase() || 'VIDEO',
           size: source.blob.bytes ?? null,
           duration: null,
           video: null,
@@ -54,7 +56,9 @@ export async function GET(request: NextRequest) {
         },
         playable: null,
         playableReason: null,
-        processing: 'FFmpeg downloads the stored file, applies the watermark and prepares a verified MP4.',
+        processing: direct
+          ? 'Your browser saves the authorised library file directly from J4 MOVIES storage.'
+          : 'FFmpeg downloads the stored file, applies the watermark and prepares a verified MP4.',
       },
       { headers: noStore },
     )

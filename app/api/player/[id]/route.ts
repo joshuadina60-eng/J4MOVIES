@@ -44,11 +44,19 @@ export async function GET(request: Request, { params }: RouteContext) {
     query.set('episode', String(episode))
   }
 
-  const subtitles = (source.subtitles ?? []).map((track, index) => ({
-    label: track.label,
-    lang: track.lang,
-    src: `/api/media/${id}?sid=${index}&${query.toString()}`,
-  }))
+  // English tracks are listed first so they are the default caption choice,
+  // while each entry keeps its original catalog index for subtitle lookup.
+  const isEnglish = (track: { label: string; lang: string }) =>
+    /^en(?:[-_]|$)/i.test(track.lang.trim()) || /\benglish\b/i.test(track.label)
+
+  const subtitles = (source.subtitles ?? [])
+    .map((track, index) => ({ track, index }))
+    .sort((a, b) => Number(isEnglish(b.track)) - Number(isEnglish(a.track)))
+    .map(({ track, index }) => ({
+      label: track.label,
+      lang: track.lang,
+      src: `/api/media/${id}?sid=${index}&${query.toString()}`,
+    }))
 
   const url = source.blob ? source.blob.url : `/api/media/${id}?${query.toString()}`
 
