@@ -21,6 +21,15 @@ const contentSecurityPolicy = [
 
 const nextConfig = {
   poweredByHeader: false,
+  // The source manifests and operator-bundled /media files are read from the
+  // filesystem at runtime, so the serverless bundles must carry them too.
+  outputFileTracingIncludes: {
+    '/api/player/[id]': ['./content/primary-sources.json', './content/catalog.json'],
+    '/api/media/[id]': ['./content/primary-sources.json', './content/catalog.json', './public/media/**/*'],
+    '/api/download/info': ['./content/primary-sources.json', './content/catalog.json', './public/media/**/*'],
+    '/api/download/file': ['./content/primary-sources.json', './content/catalog.json', './public/media/**/*'],
+    '/api/download/job': ['./content/primary-sources.json', './content/catalog.json', './public/media/**/*'],
+  },
   images: {
     unoptimized: true,
     remotePatterns: [

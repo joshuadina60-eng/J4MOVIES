@@ -51,7 +51,8 @@ Manifest format (keys are TMDB movie ids or `tv:<seriesId>:<season>:<episode>`; 
 }
 ```
 
-- Every `src` (and subtitle `src`) must be an HTTPS direct file (`.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`; subtitles `.vtt`/`.srt`) on a host listed in `DOWNLOAD_ALLOWED_HOSTS`. Entries on other hosts, `http://` URLs, Blob records or `/media/` disk paths are ignored. Invalid entries are skipped and logged; the rest of the catalogue still plays.
+- Every `src` (and subtitle `src`) must be either an HTTPS direct file (`.mp4`, `.m4v`, `.webm`, `.mov`, `.ogv`; subtitles `.vtt`/`.srt`) on a host listed in `DOWNLOAD_ALLOWED_HOSTS`, or an operator-bundled file under `public/media/` referenced as `/media/<file>`. Entries on other hosts, `http://` URLs, Blob records and paths outside `public/media/` are ignored. Invalid entries are skipped and logged; the rest of the catalogue still plays.
+- The committed `content/primary-sources.json` maps Extraction 2 (`697843`) to a bundled, rights-cleared **synthetic test clip** (`public/media/extraction-2-test-source.mp4`, with English captions) so the full watch/download flow can be verified on any deployment. It is not the feature film and is labelled as such in the manifest and player. To carry the real title, replace that one entry's `src` (and subtitle `src`) with your licensed direct file URL on a host listed in `DOWNLOAD_ALLOWED_HOSTS` — do not commit a feature film to `public/media/`.
 - `DOWNLOAD_ALLOWED_HOSTS` also governs the secondary upload path: admins can register a direct HTTPS file URL only on those hosts.
 - If a title has no primary entry, the resolver checks administrator uploads; if neither has it, playback and download return a clear “not available” message. The player shows its normal error state and never reveals source URLs or provider names.
 

@@ -61,13 +61,34 @@ test('pickSource returns null when neither registry has the key and for invalid 
   assert.equal(pickSource({ '697843': remoteSource }, {}, 'constructor'), null)
 })
 
-test('primary entries must be HTTPS direct files on an allowed host', () => {
+test('primary entries accept HTTPS files on allowed hosts and bundled /media files', () => {
   assert.ok(validatePrimaryEntry(entry(), HOSTS))
   assert.equal(validatePrimaryEntry(entry({ src: 'https://evil.example/movies/x.mp4' }), HOSTS), null)
   assert.equal(validatePrimaryEntry(entry({ src: 'http://cdn.licensed-partner.test/x.mp4' }), HOSTS), null)
-  // Blob records and disk files are admin-upload territory, not primary entries.
+  // Blob records are admin-upload territory, not primary entries.
   assert.equal(validatePrimaryEntry({ ...entry(), blob: uploadSource.blob }, HOSTS), null)
-  assert.equal(validatePrimaryEntry(entry({ src: '/media/example.mp4' }), HOSTS), null)
+  // Operator-bundled files under public/media are allowed; traversal and non-video paths are not.
+  const bundled = validatePrimaryEntry(entry({ src: '/media/extraction-2-test-source.mp4' }), HOSTS)
+  assert.ok(bundled)
+  assert.equal(bundled?.src, '/media/extraction-2-test-source.mp4')
+  assert.equal(validatePrimaryEntry(entry({ src: '/media/../secret.mp4' }), HOSTS), null)
+  assert.equal(validatePrimaryEntry(entry({ src: '/media/notes.txt' }), HOSTS), null)
+})
+
+test('the bundled primary manifest is valid and maps Extraction 2 to the authorised test asset', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const manifest = JSON.parse(
+    await readFile(new URL('../content/primary-sources.json', import.meta.url), 'utf8'),
+  ) as Record<string, unknown>
+  for (const value of Object.values(manifest)) assert.ok(validatePrimaryEntry(value, HOSTS))
+  const extraction2 = validatePrimaryEntry(manifest['697843'], HOSTS)
+  assert.ok(extraction2)
+  assert.equal(extraction2.src, '/media/extraction-2-test-source.mp4')
+  assert.ok(
+    extraction2.subtitles?.some(
+      (track) => track.lang === 'en' && track.src === '/media/extraction-2-test-source.en.vtt',
+    ),
+  )
 })
 
 test('primary entries do not carry admin-upload metadata', () => {
