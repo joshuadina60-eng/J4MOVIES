@@ -10,7 +10,14 @@ import { z } from 'zod'
 import { authorizeAdmin, canMutateWithSession } from '@/lib/admin-guard'
 import { clientIp, parseQuery } from '@/lib/api'
 import { deleteBlobFile, getBlobFile } from '@/lib/blob-media'
-import { allowedHosts, mediaRoot, upsertSource, type CatalogSource } from '@/lib/catalog'
+import {
+  allowedHosts,
+  mediaRoot,
+  readCatalog,
+  upsertNextCustomSource,
+  upsertSource,
+  type CatalogSource,
+} from '@/lib/catalog'
 import { limits, MEDIA_MANAGEMENT_UNAVAILABLE, mediaManagementAvailable, useBlobStorage } from '@/lib/config'
 import {
   catalogKeyFor,
@@ -21,6 +28,7 @@ import {
   validateRemoteVideoUrl,
   VIDEO_EXTENSIONS,
 } from '@/lib/media-rules'
+import { getPrimarySources } from '@/lib/primary-sources'
 import { ProbeError, probeLocalFile } from '@/lib/probe'
 import { rateLimit } from '@/lib/rate-limit'
 
@@ -31,7 +39,11 @@ const noStore = { 'Cache-Control': 'no-store' }
 const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status, headers: noStore })
 
 const paramsSchema = z.object({
-  movie: z.string().regex(/^\d{1,12}$/, 'movie must be a TMDB id'),
+  // Optional: a movie without a TMDB id is registered as a custom J4 MOVIES title.
+  movie: z
+    .string()
+    .regex(/^\d{0,12}$/, 'The TMDB id must be numeric')
+    .optional(),
   type: z.enum(['movie', 'tv']).default('movie'),
   season: z.coerce.number().int().min(1).max(200).optional(),
   episode: z.coerce.number().int().min(1).max(5000).optional(),
@@ -59,15 +71,67 @@ export async function POST(request: NextRequest) {
   if (!parsed.ok) return fail(parsed.message, 400)
 
   const input = parsed.data
-  const key = catalogKeyFor(Number(input.movie), input.type, input.season, input.episode)
-  if (!key) return fail('TV sources require a valid season and episode number.', 400)
+  const tmdbId = (input.movie ?? '').trim()
 
-  if (input.mode === 'link') return registerLink(key, input)
-  if (input.mode === 'blob') return registerBlob(key, input)
-  return registerUpload(request, key, input)
+  // Admin uploads are the secondary source: they may only fill gaps the
+  // configured primary catalogue does not already carry.
+  let key: string | null = null
+  let custom = false
+  if (input.type === 'movie' && !tmdbId) {
+    custom = true
+  } else {
+    key = catalogKeyFor(Number(tmdbId), input.type, input.season, input.episode)
+    if (!key) return fail('TV uploads require the TMDB series id plus a valid season and episode number.', 400)
+    const primary = await getPrimarySources().catch(() => ({}))
+    if (Object.prototype.hasOwnProperty.call(primary, key)) {
+      return fail(
+        'This title is already served by the primary authorised source. Administrator uploads only add titles that are missing from the primary catalogue.',
+        409,
+      )
+    }
+  }
+
+  if (input.mode === 'link') return registerLink(key, custom, input)
+  if (input.mode === 'blob') return registerBlob(key, custom, input)
+  return registerUpload(request, key, custom, input)
 }
 
-async function registerBlob(key: string, input: UploadParams) {
+/**
+ * Stores an administrator upload in the secondary catalog. Re-registering a
+ * file for the same key keeps the description, poster and subtitle tracks that
+ * were attached earlier; a custom movie is allocated a reserved catalogue id.
+ */
+async function saveSource(
+  key: string | null,
+  custom: boolean,
+  source: CatalogSource,
+): Promise<{ key: string; custom: boolean }> {
+  if (custom || key === null) {
+    const created = await upsertNextCustomSource((id) => ({
+      ...source,
+      meta: { ...source.meta, custom: true, addedAt: new Date().toISOString() },
+    }))
+    return { key: created.key, custom: true }
+  }
+  const existing = (await readCatalog())[key]
+  const merged: CatalogSource = {
+    ...source,
+    ...(source.subtitles ? {} : existing?.subtitles ? { subtitles: existing.subtitles } : {}),
+    ...(source.meta || existing?.meta
+      ? {
+          meta: {
+            ...existing?.meta,
+            ...source.meta,
+            addedAt: existing?.meta?.addedAt ?? new Date().toISOString(),
+          },
+        }
+      : {}),
+  }
+  await upsertSource(key, merged)
+  return { key, custom: false }
+}
+
+async function registerBlob(key: string | null, custom: boolean, input: UploadParams) {
   if (!useBlobStorage()) return fail('Vercel Blob storage is not enabled on this server.', 400)
   const pathname = input.pathname ?? ''
   if (!isValidBlobVideoPathname(pathname)) {
@@ -113,20 +177,24 @@ async function registerBlob(key: string, input: UploadParams) {
       ...(contentType.startsWith('video/') ? { contentType } : {}),
     },
   }
+  let savedKey: string
+  let isCustom: boolean
   try {
-    await upsertSource(key, source)
+    const saved = await saveSource(key, custom, source)
+    savedKey = saved.key
+    isCustom = saved.custom
   } catch (error) {
     await deleteBlobFile(pathname)
     console.error('[J4] Blob source registration failed:', error instanceof Error ? error.message : error)
     return fail('Could not save the authorised source to the server catalog.', 500)
   }
   return NextResponse.json(
-    { ok: true, content: key, title: input.title, bytes: info.size, storage: 'blob' },
+    { ok: true, content: savedKey, title: input.title, bytes: info.size, storage: 'blob', custom: isCustom },
     { headers: noStore },
   )
 }
 
-async function registerLink(key: string, input: UploadParams) {
+async function registerLink(key: string | null, custom: boolean, input: UploadParams) {
   const url = validateRemoteVideoUrl(input.url ?? '', allowedHosts())
   if (!url) {
     return fail(
@@ -135,9 +203,14 @@ async function registerLink(key: string, input: UploadParams) {
     )
   }
   try {
-    await upsertSource(key, { title: input.title, year: input.year, rights: input.rights, src: url.toString() })
+    const saved = await saveSource(key, custom, {
+      title: input.title,
+      year: input.year,
+      rights: input.rights,
+      src: url.toString(),
+    })
     return NextResponse.json(
-      { ok: true, content: key, title: input.title, source: 'approved-direct-file' },
+      { ok: true, content: saved.key, title: input.title, source: 'approved-direct-file', custom: saved.custom },
       { headers: noStore },
     )
   } catch (error) {
@@ -146,7 +219,7 @@ async function registerLink(key: string, input: UploadParams) {
   }
 }
 
-async function registerUpload(request: NextRequest, key: string, input: UploadParams) {
+async function registerUpload(request: NextRequest, key: string | null, custom: boolean, input: UploadParams) {
   if (useBlobStorage()) {
     return fail(
       'This deployment stores uploads in Vercel Blob. Upload through the admin form so the file goes directly to Blob storage.',
@@ -173,7 +246,8 @@ async function registerUpload(request: NextRequest, key: string, input: UploadPa
 
   const root = mediaRoot()
   await mkdir(root, { recursive: true })
-  const storedName = `${input.movie}-${randomUUID()}${extension}`
+  const label = custom ? 'custom' : (key ?? 'title')
+  const storedName = `${label}-${randomUUID()}${extension}`
   const finalPath = path.join(root, storedName)
   const tempPath = `${finalPath}.uploading`
 
@@ -192,8 +266,17 @@ async function registerUpload(request: NextRequest, key: string, input: UploadPa
     if (!probe.video) throw new Error('NOT_VIDEO')
 
     await rename(tempPath, finalPath)
+    let savedKey: string
+    let isCustom: boolean
     try {
-      await upsertSource(key, { title: input.title, year: input.year, rights: input.rights, src: `/media/${storedName}` })
+      const saved = await saveSource(key, custom, {
+        title: input.title,
+        year: input.year,
+        rights: input.rights,
+        src: `/media/${storedName}`,
+      })
+      savedKey = saved.key
+      isCustom = saved.custom
     } catch (error) {
       await rm(finalPath, { force: true }).catch(() => {})
       throw error
@@ -202,8 +285,9 @@ async function registerUpload(request: NextRequest, key: string, input: UploadPa
     return NextResponse.json(
       {
         ok: true,
-        content: key,
+        content: savedKey,
         title: input.title,
+        custom: isCustom,
         bytes: received,
         probe: {
           container: probe.container,

@@ -7,6 +7,7 @@ const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
+  // Library posters are streamed through /api/poster/[id], so only TMDB images are remote.
   "img-src 'self' data: blob: https://image.tmdb.org",
   // Browser uploads go straight to the Vercel Blob API (vercel.com/api/blob); playback streams from the public Blob CDN.
   "connect-src 'self' https://vercel.com https://blob.vercel-storage.com https://*.blob.vercel-storage.com",

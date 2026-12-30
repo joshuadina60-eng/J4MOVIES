@@ -6,6 +6,14 @@
 
 export const VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.webm', '.mov', '.ogv'] as const
 export const SUBTITLE_EXTENSIONS = ['.vtt', '.srt'] as const
+export const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.avif'] as const
+
+/** Catalogue keys at or above this value belong to admin-added titles that are not in TMDB. */
+export const CUSTOM_MOVIE_ID_BASE = 9_000_000_001
+
+export const MAX_SUBTITLE_TRACKS = 6
+export const MAX_SUBTITLE_CHARS = 300_000
+export const MAX_DESCRIPTION_CHARS = 2000
 
 const VIDEO_CONTENT_TYPES: Record<string, string> = {
   '.mp4': 'video/mp4',
@@ -16,12 +24,15 @@ const VIDEO_CONTENT_TYPES: Record<string, string> = {
 }
 
 export const BLOB_MEDIA_PREFIX = 'j4/media/'
+export const BLOB_POSTER_PREFIX = 'j4/posters/'
 const PUBLIC_BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com'
 
+/** A subtitle is either a remote/local file (`src`) or WebVTT text stored inline (`vtt`). */
 export type SubtitleTrack = {
   label: string
   lang: string
-  src: string
+  src?: string
+  vtt?: string
 }
 
 /** A video file stored in the public Vercel Blob store. */
@@ -32,6 +43,14 @@ export type BlobMedia = {
   contentType?: string
 }
 
+/** Extra catalogue details supplied by administrators for uploaded titles. */
+export type CatalogMeta = {
+  description?: string
+  poster?: string
+  custom?: boolean
+  addedAt?: string
+}
+
 export type CatalogSource = {
   title: string
   year: number
@@ -39,7 +58,12 @@ export type CatalogSource = {
   src: string
   blob?: BlobMedia
   subtitles?: SubtitleTrack[]
+  meta?: CatalogMeta
 }
+
+export type SourceOrigin = 'primary' | 'upload'
+
+export type PickedSource<T> = { source: T; origin: SourceOrigin }
 
 export type CatalogKey = {
   id: number
@@ -99,13 +123,33 @@ export function validateRemoteVideoUrl(raw: unknown, allowedHosts: readonly stri
   return url
 }
 
+/** Normalises subtitle text to WebVTT, rejecting oversized or binary content. */
+export function normalizeVtt(input: unknown): string | null {
+  if (typeof input !== 'string' || input.length === 0 || input.length > MAX_SUBTITLE_CHARS) return null
+  if (input.includes('\u0000')) return null
+  const text = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const body = text.startsWith('WEBVTT') ? text : srtToVtt(text)
+  const trimmed = body.trim()
+  if (!trimmed.startsWith('WEBVTT')) return null
+  // A real subtitle file has at least one timed cue (00:00:01.000 --> 00:00:02.000).
+  if (!/^\s*\d{1,2}:\d{2}:\d{2}\.\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}\.\d{3}/m.test(trimmed)) return null
+  if (trimmed.length > MAX_SUBTITLE_CHARS) return null
+  return `${trimmed}\n`
+}
+
 export function validateSubtitleTrack(value: unknown, allowedHosts: readonly string[]): SubtitleTrack | null {
   if (!value || typeof value !== 'object') return null
   const raw = value as Record<string, unknown>
   const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, 60) : ''
   const lang = typeof raw.lang === 'string' ? raw.lang.trim() : ''
-  const src = typeof raw.src === 'string' ? raw.src : ''
   if (!label || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(lang)) return null
+
+  if (raw.vtt !== undefined) {
+    const vtt = normalizeVtt(raw.vtt)
+    return vtt ? { label, lang, vtt } : null
+  }
+
+  const src = typeof raw.src === 'string' ? raw.src : ''
   const isSubtitleFile = (pathname: string) =>
     (SUBTITLE_EXTENSIONS as readonly string[]).includes(extensionOf(pathname))
 
@@ -123,6 +167,71 @@ export function validateSubtitleTrack(value: unknown, allowedHosts: readonly str
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) return null
   if (!isAllowedHost(url.hostname, allowedHosts) || !isSubtitleFile(url.pathname)) return null
   return { label, lang, src: url.toString() }
+}
+
+export function isAllowedImageExtension(ext: string): boolean {
+  return (IMAGE_EXTENSIONS as readonly string[]).includes(ext.toLowerCase())
+}
+
+/** Uploaded posters live in our public Blob store under j4/posters/ or on an allowed HTTPS host. */
+export function isValidBlobPosterPathname(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith(BLOB_POSTER_PREFIX)) return false
+  const name = value.slice(BLOB_POSTER_PREFIX.length)
+  if (!/^[a-z0-9][a-z0-9-]{0,80}\.[a-z0-9]{2,5}$/.test(name)) return false
+  return isAllowedImageExtension(extensionOf(name))
+}
+
+export function validatePosterUrl(raw: unknown, allowedHosts: readonly string[]): string | null {
+  if (typeof raw !== 'string' || raw.length > 2048) return null
+  const url = parsePublicBlobUrl(raw)
+  if (url) {
+    if (!isValidBlobPosterPathname(url.pathname.slice(1))) return null
+    return url.toString()
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.hash) return null
+  if (!isAllowedHost(parsed.hostname, allowedHosts) || !isAllowedImageExtension(extensionOf(parsed.pathname))) return null
+  return parsed.toString()
+}
+
+export function validateCatalogMeta(value: unknown, allowedHosts: readonly string[]): CatalogMeta | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  const meta: CatalogMeta = {}
+  if (typeof raw.description === 'string' && raw.description.trim()) {
+    meta.description = raw.description.trim().slice(0, MAX_DESCRIPTION_CHARS)
+  }
+  const poster = validatePosterUrl(raw.poster, allowedHosts)
+  if (poster) meta.poster = poster
+  if (raw.custom === true) meta.custom = true
+  if (typeof raw.addedAt === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(raw.addedAt)) meta.addedAt = raw.addedAt
+  return Object.keys(meta).length > 0 ? meta : undefined
+}
+
+export function isCustomMovieId(id: number): boolean {
+  return Number.isSafeInteger(id) && id >= CUSTOM_MOVIE_ID_BASE && id <= 999_999_999_999
+}
+
+/**
+ * Source priority: the configured primary (authorised) source always wins.
+ * Administrator uploads are only consulted when the primary system has no entry.
+ */
+export function pickSource<T>(
+  primary: Record<string, T> | null | undefined,
+  uploads: Record<string, T> | null | undefined,
+  key: string,
+): PickedSource<T> | null {
+  if (!isValidCatalogKey(key)) return null
+  const fromPrimary = primary && Object.prototype.hasOwnProperty.call(primary, key) ? primary[key] : undefined
+  if (fromPrimary) return { source: fromPrimary, origin: 'primary' }
+  const fromUpload = uploads && Object.prototype.hasOwnProperty.call(uploads, key) ? uploads[key] : undefined
+  if (fromUpload) return { source: fromUpload, origin: 'upload' }
+  return null
 }
 
 /** Only video files uploaded by this app's admin flow can be addressed in the Blob store. */
@@ -226,6 +335,8 @@ export function validateCatalogEntry(value: unknown, allowedHosts: readonly stri
     if (subtitles.length === 0) subtitles = undefined
   }
 
+  const meta = validateCatalogMeta(raw.meta, allowedHosts)
+
   return {
     title: raw.title.trim(),
     year: raw.year as number,
@@ -233,7 +344,24 @@ export function validateCatalogEntry(value: unknown, allowedHosts: readonly stri
     src,
     ...(blob ? { blob } : {}),
     ...(subtitles ? { subtitles } : {}),
+    ...(meta ? { meta } : {}),
   }
+}
+
+/**
+ * Primary-source manifest entries are operator-configured authorised files:
+ * only HTTPS direct files on allowed hosts are accepted (no Blob or disk paths).
+ */
+export function validatePrimaryEntry(value: unknown, allowedHosts: readonly string[]): CatalogSource | null {
+  if (value && typeof value === 'object' && ('blob' in value || (value as Record<string, unknown>).src === undefined)) {
+    return null
+  }
+  const entry = validateCatalogEntry(value, allowedHosts)
+  if (!entry) return null
+  if (entry.blob || entry.src.startsWith('/media/')) return null
+  if (!validateRemoteVideoUrl(entry.src, allowedHosts)) return null
+  const { meta: _meta, ...primary } = entry
+  return primary
 }
 
 export class ByteRangeError extends Error {

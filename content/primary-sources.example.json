@@ -1,0 +1,21 @@
+{
+  "697843": {
+    "title": "Extraction 2",
+    "year": 2023,
+    "rights": "Authorised direct file supplied by our licensed content partner (agreement ref EXAMPLE-001).",
+    "src": "https://media.example-authorised-host.com/movies/extraction-2.mp4",
+    "subtitles": [
+      {
+        "label": "English",
+        "lang": "en",
+        "src": "https://media.example-authorised-host.com/subs/extraction-2.en.vtt"
+      }
+    ]
+  },
+  "tv:1396:1:1": {
+    "title": "Pilot",
+    "year": 2008,
+    "rights": "Authorised direct file supplied by our licensed content partner (agreement ref EXAMPLE-002).",
+    "src": "https://media.example-authorised-host.com/tv/breaking-bad-s01e01.mp4"
+  }
+}

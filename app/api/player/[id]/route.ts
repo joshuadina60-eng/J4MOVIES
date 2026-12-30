@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSource } from '@/lib/catalog'
+import { resolveSource } from '@/lib/sources'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -13,11 +13,10 @@ function fail(message: string, status: number) {
 }
 
 /**
- * Playback only ever comes from the server-side library: a file in the public
- * Vercel Blob store, a local `/media` file, or an HTTPS file on a host the
- * administrator allow-listed. Titles without a registered, rights-cleared
- * source return 404 instead of a third-party embed. Blob files play straight
- * from the CDN URL so no function proxies the video bytes.
+ * Playback resolves through the source priority chain: the configured primary
+ * (authorised) media source first, then an administrator upload for titles the
+ * primary system does not carry. The response only ever exposes our own
+ * playback endpoint — provider names and storage URLs stay server-side.
  */
 export async function GET(request: Request, { params }: RouteContext) {
   const { id: rawId } = await params
@@ -33,10 +32,11 @@ export async function GET(request: Request, { params }: RouteContext) {
     return fail('Invalid season or episode.', 400)
   }
 
-  const source = await getSource(id, mediaType, season, episode)
-  if (!source) {
-    return fail('This title is not available in the J4 MOVIES library yet.', 404)
+  const resolved = await resolveSource(id, mediaType, season, episode)
+  if (!resolved) {
+    return fail('This title is not available to stream on J4 MOVIES yet.', 404)
   }
+  const { source } = resolved
 
   const query = new URLSearchParams({ type: mediaType })
   if (mediaType === 'tv') {
@@ -58,13 +58,13 @@ export async function GET(request: Request, { params }: RouteContext) {
       src: `/api/media/${id}?sid=${index}&${query.toString()}`,
     }))
 
-  const url = source.blob ? source.blob.url : `/api/media/${id}?${query.toString()}`
-
+  // Playback always goes through our own endpoint; it internally redirects to
+  // Blob storage or streams from the authorised source.
   return NextResponse.json(
     {
-      url,
+      url: `/api/media/${id}?${query.toString()}`,
       subtitles,
-      provider: 'J4 MOVIES library',
+      provider: 'J4 MOVIES',
       type: 'direct',
       title: source.title,
     },

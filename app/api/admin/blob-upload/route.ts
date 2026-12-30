@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { authorizeAdmin, canMutateWithSession } from '@/lib/admin-guard'
 import { clientIp } from '@/lib/api'
 import { limits, useBlobStorage } from '@/lib/config'
-import { isValidBlobVideoPathname } from '@/lib/media-rules'
+import { isValidBlobPosterPathname, isValidBlobVideoPathname } from '@/lib/media-rules'
 import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 const noStore = { 'Cache-Control': 'no-store' }
 const fail = (message: string, status: number) => NextResponse.json({ error: message }, { status, headers: noStore })
 
-const ALLOWED_CONTENT_TYPES = [
+const ALLOWED_VIDEO_TYPES = [
   'video/mp4',
   'video/webm',
   'video/quicktime',
@@ -22,12 +22,15 @@ const ALLOWED_CONTENT_TYPES = [
   'application/octet-stream',
 ]
 
+const ALLOWED_POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif']
+const MAX_POSTER_BYTES = 5 * 1024 * 1024
+
 /**
- * Issues short-lived client tokens so the browser can upload large videos
- * straight to Vercel Blob, avoiding the serverless request-body limit. Only an
- * authenticated admin can obtain a token, and each token is locked to one
- * video pathname, type and size. Registration happens afterwards in
- * POST /api/admin/upload?mode=blob, which re-verifies the stored file.
+ * Issues short-lived client tokens so the browser can upload large videos and
+ * poster images straight to Vercel Blob, avoiding the serverless request-body
+ * limit. Only an authenticated admin can obtain a token, and each token is
+ * locked to one pathname, type and size. Video registration happens afterwards
+ * in POST /api/admin/upload?mode=blob, which re-verifies the stored file.
  */
 export async function POST(request: NextRequest) {
   if (!authorizeAdmin(request)) return fail('Admin authorisation is required.', 401)
@@ -52,11 +55,20 @@ export async function POST(request: NextRequest) {
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
+        if (isValidBlobPosterPathname(pathname)) {
+          return {
+            allowedContentTypes: ALLOWED_POSTER_TYPES,
+            maximumSizeInBytes: MAX_POSTER_BYTES,
+            addRandomSuffix: false,
+            allowOverwrite: false,
+            cacheControlMaxAge: 86_400,
+          }
+        }
         if (!isValidBlobVideoPathname(pathname)) {
-          throw new Error('Uploads must be video files stored under the J4 media path.')
+          throw new Error('Uploads must be video files or poster images stored under the J4 media path.')
         }
         return {
-          allowedContentTypes: ALLOWED_CONTENT_TYPES,
+          allowedContentTypes: ALLOWED_VIDEO_TYPES,
           maximumSizeInBytes: limits.maxUploadBytes(),
           addRandomSuffix: false,
           allowOverwrite: false,
