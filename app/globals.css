@@ -140,7 +140,7 @@ body { overflow-x: clip; }
     conic-gradient(from 196deg at 26% 0%, transparent 0deg, rgba(229, 9, 20, 0.2) 20deg, transparent 48deg),
     conic-gradient(from 116deg at 76% 0%, transparent 0deg, rgba(255, 255, 255, 0.1) 16deg, transparent 44deg);
   filter: blur(8px);
-  animation: j4-intro-sweep 6.5s ease-in-out infinite alternate;
+  animation: j4-intro-sweep 3.2s ease-in-out infinite alternate;
   pointer-events: none;
 }
 .j4-intro::after {
@@ -158,20 +158,20 @@ body { overflow-x: clip; }
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
   filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.35));
-  animation: j4-intro-scan 4.8s linear infinite alternate;
+  animation: j4-intro-scan 2.2s linear infinite alternate;
   pointer-events: none;
 }
 .j4-intro-letter {
   display: inline-block;
   opacity: 0;
-  animation: j4-intro-drop 0.62s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  animation: j4-intro-drop 0.3s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 .j4-intro-title { filter: drop-shadow(0 0 24px rgba(229, 9, 20, 0.5)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.35)); }
 .j4-intro-logo {
-  animation: j4-intro-reveal 0.9s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+  animation: j4-intro-reveal 0.42s cubic-bezier(0.16, 0.84, 0.3, 1) both;
 }
 .j4-player-in {
-  animation: j4-player-in 0.45s ease-out both;
+  animation: j4-player-in 0.18s ease-out both;
 }
 @keyframes j4-intro-sweep {
   0% { transform: translate3d(-4%, 0, 0) rotate(-1.6deg); opacity: 0.7; }
@@ -200,7 +200,7 @@ body { overflow-x: clip; }
   0%, 100% { box-shadow: 0 0 0 0 rgba(229, 9, 20, 0.4); }
   50% { box-shadow: 0 0 0 16px rgba(229, 9, 20, 0); }
 }
-.j4-play-pulse { animation: j4-play-pulse 2.4s ease-out infinite; }
+.j4-play-pulse { animation: j4-play-pulse 1.8s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   .j4-intro::before,
   .j4-intro-scan,

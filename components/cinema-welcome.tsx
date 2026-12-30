@@ -10,11 +10,11 @@ type CinemaWelcomeProps = {
   onFinish: () => void
 }
 
-const LETTER_START_MS = 320
-const LETTER_STEP_MS = 62
-const LOGO_AT_MS = 2050
-const FINISH_AT_MS = 3350
-const REDUCED_FINISH_MS = 650
+const LETTER_START_MS = 120
+const LETTER_STEP_MS = 26
+const LOGO_AT_MS = 700
+const FINISH_AT_MS = 1200
+const REDUCED_FINISH_MS = 250
 
 type Letter = { char: string; delay: number }
 
