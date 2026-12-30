@@ -3,7 +3,7 @@ import { readFile, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { NextRequest, NextResponse } from 'next/server'
 import { Readable } from 'node:stream'
-import { allowedHosts, getSource, inputFor, mediaRoot, type CatalogSource } from '@/lib/catalog'
+import { allowedHosts, inputFor, mediaRoot } from '@/lib/catalog'
 import {
   ByteRangeError,
   extensionOf,
@@ -12,7 +12,9 @@ import {
   srtToVtt,
   validateSubtitleTrack,
   videoContentType,
+  type CatalogSource,
 } from '@/lib/media-rules'
+import { resolveSource } from '@/lib/sources'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -144,6 +146,9 @@ async function serveSubtitle(source: CatalogSource, rawIndex: string): Promise<R
   const track = Number.isSafeInteger(index) && index >= 0 ? source.subtitles?.[index] : undefined
   if (!track) return fail('Subtitle track not found.', 404)
 
+  if (track.vtt) return new Response(track.vtt, { status: 200, headers: subtitleHeaders() })
+  if (!track.src) return fail('Subtitle track not found.', 404)
+
   if (track.src.startsWith('/media/')) {
     try {
       const relative = safeMediaRelativePath(track.src)
@@ -159,7 +164,7 @@ async function serveSubtitle(source: CatalogSource, rawIndex: string): Promise<R
   }
 
   const validated = validateSubtitleTrack(track, allowedHosts())
-  if (!validated) return fail('The subtitle source is not allowed.', 403)
+  if (!validated?.src) return fail('The subtitle source is not allowed.', 403)
   const upstream = await fetch(validated.src, {
     redirect: 'error',
     cache: 'no-store',
@@ -184,8 +189,9 @@ async function handle(request: NextRequest, context: RouteContext, headOnly: boo
     return fail('Invalid season or episode.', 400)
   }
 
-  const source = await getSource(id, mediaType, season, episode)
-  if (!source) return fail('No authorised media source is registered for this title.', 404)
+  const resolved = await resolveSource(id, mediaType, season, episode)
+  if (!resolved) return fail('No authorised media source is registered for this title.', 404)
+  const source = resolved.source
 
   const sid = search.get('sid')
   if (sid !== null) return serveSubtitle(source, sid)

@@ -4,10 +4,10 @@ import { Readable } from 'node:stream'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { clientIp } from '@/lib/api'
-import { getSource } from '@/lib/catalog'
 import { DOWNLOAD_PROCESSING_UNAVAILABLE, downloadProcessingAvailable, limits } from '@/lib/config'
 import { cancelJob, createJob, jobs, viewJob } from '@/lib/jobs'
 import { catalogKeyFor } from '@/lib/media-rules'
+import { resolveSource } from '@/lib/sources'
 import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
@@ -40,12 +40,12 @@ export async function POST(request: NextRequest) {
     return fail('Too many download requests. Please wait a moment.', 429, { 'Retry-After': String(limit.retryAfterSeconds) })
   }
 
-  const source = await getSource(id, type, season, episode)
-  if (!source) {
+  const resolved = await resolveSource(id, type, season, episode)
+  if (!resolved) {
     return fail('This title or episode has no authorised direct video file configured on J4 MOVIES.', 404)
   }
 
-  const created = await createJob(source, key)
+  const created = await createJob(resolved.source, key)
   if (!created) {
     return fail('Another download is being prepared. Please wait and retry.', 429, { 'Retry-After': '15' })
   }

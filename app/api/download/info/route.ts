@@ -2,10 +2,11 @@ import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { allowedHosts, getSource, inputFor, mediaRoot } from '@/lib/catalog'
+import { allowedHosts, inputFor, mediaRoot } from '@/lib/catalog'
 import { downloadProcessingAvailable } from '@/lib/config'
 import { assessPlayability, extensionOf, validateRemoteVideoUrl } from '@/lib/media-rules'
 import { ProbeError, probeLocalFile } from '@/lib/probe'
+import { resolveSource } from '@/lib/sources'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -20,29 +21,39 @@ const querySchema = z.object({
   episode: z.coerce.number().int().min(1).max(5000).optional(),
 })
 
+/**
+ * Reports what is actually available for download for the resolved source
+ * (primary authorised source first, admin upload second). A title is only
+ * reported downloadable when a registered file exists; nothing is advertised
+ * for titles without one.
+ */
 export async function GET(request: NextRequest) {
   const parsed = querySchema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
   if (!parsed.success) return fail('Invalid content id or episode.', 400)
   const { id, type, season, episode } = parsed.data
   if (type === 'tv' && (!season || !episode)) return fail('TV downloads need a season and episode number.', 400)
 
-  const source = await getSource(id, type, season, episode)
-  if (!source) {
+  const resolved = await resolveSource(id, type, season, episode)
+  if (!resolved) {
     return fail('No authorised downloadable file is configured for this title or episode.', 404)
   }
+  const { source } = resolved
+  const canProcess = downloadProcessingAvailable()
+  const fileQuery = new URLSearchParams({ id: String(id), type })
+  if (type === 'tv' && season && episode) {
+    fileQuery.set('season', String(season))
+    fileQuery.set('episode', String(episode))
+  }
+  const directUrl = `/api/download/file?${fileQuery.toString()}`
+  const directProcessing = 'Your browser saves the authorised library file directly from J4 MOVIES storage.'
 
   if (source.blob) {
-    const direct = !downloadProcessingAvailable()
-    const fileQuery = new URLSearchParams({ id: String(id), type })
-    if (type === 'tv' && season && episode) {
-      fileQuery.set('season', String(season))
-      fileQuery.set('episode', String(episode))
-    }
+    const direct = !canProcess
     return NextResponse.json(
       {
         available: true,
         direct,
-        directUrl: direct ? `/api/download/file?${fileQuery.toString()}` : undefined,
+        directUrl: direct ? directUrl : undefined,
         title: source.title,
         year: source.year,
         metadata: {
@@ -57,7 +68,7 @@ export async function GET(request: NextRequest) {
         playable: null,
         playableReason: null,
         processing: direct
-          ? 'Your browser saves the authorised library file directly from J4 MOVIES storage.'
+          ? directProcessing
           : 'FFmpeg downloads the stored file, applies the watermark and prepares a verified MP4.',
       },
       { headers: noStore },
@@ -78,6 +89,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         {
           available: true,
+          direct: false,
           title: source.title,
           year: source.year,
           metadata: {
@@ -102,7 +114,8 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // Remote sources are not downloaded just to inspect them; report what the host reveals.
+  // Remote sources (primary authorised files or approved direct links) are not
+  // downloaded just to inspect them; report what the host reveals.
   const url = validateRemoteVideoUrl(source.src, allowedHosts())
   if (!url) return fail('The registered remote source is not allowed.', 403)
   let size: number | null = null
@@ -116,9 +129,12 @@ export async function GET(request: NextRequest) {
     reachable = false
   }
 
+  const direct = !canProcess
   return NextResponse.json(
     {
       available: true,
+      direct,
+      directUrl: direct ? directUrl : undefined,
       title: source.title,
       year: source.year,
       metadata: {
@@ -127,12 +143,14 @@ export async function GET(request: NextRequest) {
         duration: null,
         video: null,
         audio: [],
-        subtitles: 0,
+        subtitles: source.subtitles?.length ?? 0,
         remote: true,
       },
       playable: null,
-      playableReason: reachable ? null : 'The remote host did not respond to a metadata request.',
-      processing: 'FFmpeg downloads the source, applies the watermark and prepares a verified MP4.',
+      playableReason: reachable ? null : 'The authorised source did not respond to a metadata request, so the file may be temporarily unavailable.',
+      processing: direct
+        ? directProcessing
+        : 'FFmpeg downloads the source, applies the watermark and prepares a verified MP4.',
     },
     { headers: noStore },
   )

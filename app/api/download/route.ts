@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { getSource } from '@/lib/catalog'
 import { extensionOf, sanitizeFilename } from '@/lib/media-rules'
+import { resolveSource } from '@/lib/sources'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -22,8 +22,9 @@ export async function GET(request: NextRequest) {
   const { id, type, season, episode } = parsed.data
   if (type === 'tv' && (!season || !episode)) return fail('TV downloads need a season and episode number.', 400)
 
-  const source = await getSource(id, type, season, episode)
-  if (!source) return fail('This title or episode has no authorised direct video file configured on J4 MOVIES.', 404)
+  const resolved = await resolveSource(id, type, season, episode)
+  if (!resolved) return fail('This title or episode has no authorised direct video file configured on J4 MOVIES.', 404)
+  const { source } = resolved
 
   if (request.nextUrl.searchParams.has('file')) {
     return fail('Downloads must be prepared through the authorised download process.', 409)

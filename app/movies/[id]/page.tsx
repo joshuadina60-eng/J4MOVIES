@@ -3,12 +3,15 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeftIcon, ClockIcon, StarIcon, DownloadIcon } from 'lucide-react'
+import { LibraryMovieView } from '@/components/library-movie-view'
 import { MovieGrid } from '@/components/movie-grid'
 import { MoviePlayer } from '@/components/movie-player'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { watchRegion } from '@/lib/config'
 import { formatRuntime } from '@/lib/format'
+import { getLibraryMovie, libraryMovieToDetail } from '@/lib/library'
+import { isCustomMovieId } from '@/lib/media-rules'
 import { getMovieDetail, getMovieExtras, TmdbError } from '@/lib/tmdb'
 import type { MovieDetail } from '@/lib/types'
 
@@ -25,6 +28,19 @@ export async function generateMetadata({ params }: MoviePageProps): Promise<Meta
   const { id } = await params
   const movieId = parseMovieId(id)
   if (!movieId) return { title: 'Film not found' }
+
+  if (isCustomMovieId(movieId)) {
+    const libraryMovie = await getLibraryMovie(movieId)
+    if (libraryMovie) {
+      return {
+        title: libraryMovie.title,
+        description: libraryMovie.description
+          ? libraryMovie.description.slice(0, 155)
+          : `Watch ${libraryMovie.title} on J4 MOVIES.`,
+      }
+    }
+    return { title: 'Film not found' }
+  }
 
   try {
     const movie = await getMovieDetail(movieId)
@@ -44,11 +60,21 @@ export default async function MoviePage({ params }: MoviePageProps) {
   const movieId = parseMovieId(id)
   if (!movieId) notFound()
 
+  if (isCustomMovieId(movieId)) {
+    const libraryMovie = await getLibraryMovie(movieId)
+    if (!libraryMovie) notFound()
+    return <LibraryMovieView movie={libraryMovieToDetail(libraryMovie)} />
+  }
+
   let movie: MovieDetail
   try {
     movie = await getMovieDetail(movieId)
   } catch (error) {
-    if (error instanceof TmdbError && error.status === 404) notFound()
+    if (error instanceof TmdbError && error.status === 404) {
+      const libraryMovie = await getLibraryMovie(movieId)
+      if (libraryMovie) return <LibraryMovieView movie={libraryMovieToDetail(libraryMovie)} />
+      notFound()
+    }
     throw error
   }
 

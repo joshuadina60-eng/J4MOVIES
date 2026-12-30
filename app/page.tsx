@@ -1,5 +1,6 @@
 import { BrowseSection } from '@/components/browse-section'
 import { FeaturedHero } from '@/components/featured-hero'
+import { LibrarySection } from '@/components/library-section'
 import { SeriesBrowseSection } from '@/components/series-browse-section'
 import { listMovies } from '@/lib/tmdb'
 import type { MovieSummary } from '@/lib/types'
@@ -43,6 +44,7 @@ export default async function HomePage() {
           </div>
         </section>
       )}
+      <LibrarySection />
       <BrowseSection />
       <SeriesBrowseSection />
     </div>

@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server'
 import { z } from 'zod'
 import { errorResponse, handleRouteError, jsonResponse, parseQuery } from '@/lib/api'
+import { libraryMovieToSummary, listLibraryMovies } from '@/lib/library'
 import { searchVariants } from '@/lib/search-variants'
 import { searchMovies, searchTvShows } from '@/lib/tmdb'
 import type { SearchItem, SearchResponse } from '@/lib/types'
@@ -15,20 +16,42 @@ const querySchema = z.object({
 
 type SearchType = 'all' | 'movie' | 'tv'
 
+/** Titles added to the J4 MOVIES library (admin uploads missing from TMDB) match first. */
+async function libraryMatches(query: string, type: SearchType, page: number): Promise<SearchItem[]> {
+  if (type === 'tv' || page > 1) return []
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const movies = await listLibraryMovies()
+  return movies
+    .filter((movie) => movie.title.toLowerCase().includes(needle) || movie.description.toLowerCase().includes(needle))
+    .map((movie) => ({ ...libraryMovieToSummary(movie), mediaType: 'movie' as const }))
+}
+
 async function searchOnce(query: string, type: SearchType, page: number): Promise<SearchResponse> {
+  const extra = await libraryMatches(query, type, page).catch(() => [])
+  const merge = (items: SearchItem[], meta: SearchResponse['meta']): SearchResponse => {
+    const combined = [...extra, ...items].filter(
+      (item, index, all) => all.findIndex((other) => other.mediaType === item.mediaType && other.id === item.id) === index,
+    )
+    return {
+      data: combined,
+      meta: { ...meta, totalResults: meta.totalResults + extra.length },
+    }
+  }
+
   if (type === 'movie') {
     const movies = await searchMovies({ query, page })
-    return {
-      data: movies.data.map((item) => ({ ...item, mediaType: 'movie' as const })),
-      meta: movies.meta,
-    }
+    return merge(
+      movies.data.map((item) => ({ ...item, mediaType: 'movie' as const })),
+      movies.meta,
+    )
   }
   if (type === 'tv') {
     const shows = await searchTvShows({ query, page })
-    return {
-      data: shows.data.map((item) => ({ ...item, mediaType: 'tv' as const })),
-      meta: shows.meta,
-    }
+    return merge(
+      shows.data.map((item) => ({ ...item, mediaType: 'tv' as const })),
+      shows.meta,
+    )
   }
 
   const [movies, shows] = await Promise.all([searchMovies({ query, page }), searchTvShows({ query, page })])
@@ -36,18 +59,12 @@ async function searchOnce(query: string, type: SearchType, page: number): Promis
     ...movies.data.map((item) => ({ ...item, mediaType: 'movie' as const })),
     ...shows.data.map((item) => ({ ...item, mediaType: 'tv' as const })),
   ].sort((a, b) => b.popularity - a.popularity || b.rating - a.rating || a.id - b.id)
-  const unique = combined.filter(
-    (item, index, all) => all.findIndex((other) => other.mediaType === item.mediaType && other.id === item.id) === index,
-  )
-  return {
-    data: unique,
-    meta: {
-      page,
-      totalPages: Math.max(movies.meta.totalPages, shows.meta.totalPages),
-      totalResults: movies.meta.totalResults + shows.meta.totalResults,
-      query,
-    },
-  }
+  return merge(combined, {
+    page,
+    totalPages: Math.max(movies.meta.totalPages, shows.meta.totalPages),
+    totalResults: movies.meta.totalResults + shows.meta.totalResults,
+    query,
+  })
 }
 
 export async function GET(request: NextRequest) {

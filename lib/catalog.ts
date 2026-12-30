@@ -9,7 +9,7 @@ import {
 } from '@/lib/blob-media'
 import { useBlobStorage } from '@/lib/config'
 import {
-  catalogKeyFor,
+  CUSTOM_MOVIE_ID_BASE,
   isValidCatalogKey,
   parseAllowedHosts,
   safeMediaRelativePath,
@@ -20,11 +20,17 @@ import {
 export type { CatalogSource } from '@/lib/media-rules'
 
 /**
- * Server-side media source registry. Only explicitly rights-cleared direct
- * video files can be registered here: files stored in the public Vercel Blob
- * store, `/media/<file>` on a Node server's disk, or an HTTPS file on a host
- * listed in DOWNLOAD_ALLOWED_HOSTS. The registry is a JSON object kept in Blob
- * storage when available, otherwise a JSON file for a single-node deploy.
+ * Secondary administrator-upload registry.
+ *
+ * This store holds the files administrators upload through the admin panel —
+ * titles that are missing from the configured primary source manifest (see
+ * lib/primary-sources.ts). It is NEVER the primary playback source: customer
+ * playback and downloads resolve through lib/sources.ts, which always checks
+ * the primary registry first. Entries are rights-cleared direct video files:
+ * public Vercel Blob files, `/media/<file>` on a Node disk, or an HTTPS file
+ * on a host listed in DOWNLOAD_ALLOWED_HOSTS. The registry is a JSON object
+ * kept in Blob storage when available, otherwise a JSON file for a single-node
+ * deploy.
  */
 
 export function mediaRoot(): string {
@@ -94,22 +100,8 @@ function withCatalogLock<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
-export async function getSource(
-  id: number,
-  mediaType: 'movie' | 'tv' = 'movie',
-  season?: number,
-  episode?: number,
-): Promise<CatalogSource | null> {
-  const key = catalogKeyFor(id, mediaType, season, episode)
-  if (!key) return null
-  try {
-    const catalog = await readCatalog()
-    return catalog[key] ?? null
-  } catch (error) {
-    console.error('[J4] Could not read the media catalog:', error instanceof Error ? error.message : error)
-    return null
-  }
-}
+// Customer playback and downloads must never read this registry directly —
+// they resolve through lib/sources.ts, which checks the primary registry first.
 
 /** Resolve a configured /media path and ensure it stays inside the media root. */
 export function inputFor(src: string): string {
@@ -159,6 +151,46 @@ export async function upsertSource(key: string, source: CatalogSource): Promise<
     if (previous && previous.src !== source.src && !isFileShared(catalog, previous)) {
       await deleteStoredFile(previous)
     }
+  })
+}
+
+/**
+ * Registers an administrator-uploaded movie that has no TMDB entry under the
+ * next reserved custom catalogue id (CUSTOM_MOVIE_ID_BASE + n).
+ */
+export async function upsertNextCustomSource(
+  build: (id: number) => CatalogSource,
+): Promise<{ key: string; source: CatalogSource }> {
+  return withCatalogLock(async () => {
+    const catalog = await readCatalog()
+    let next = CUSTOM_MOVIE_ID_BASE
+    for (const key of Object.keys(catalog)) {
+      const id = Number(key)
+      if (isValidCatalogKey(key) && Number.isSafeInteger(id) && id >= CUSTOM_MOVIE_ID_BASE) {
+        next = Math.max(next, id + 1)
+      }
+    }
+    const source = build(next)
+    catalog[String(next)] = source
+    await writeCatalog(catalog)
+    return { key: String(next), source }
+  })
+}
+
+/** Applies an atomic read-modify-write patch to a registered upload. */
+export async function patchSource(
+  key: string,
+  patch: (source: CatalogSource) => CatalogSource,
+): Promise<CatalogSource | null> {
+  if (!isValidCatalogKey(key)) return null
+  return withCatalogLock(async () => {
+    const catalog = await readCatalog()
+    const existing = catalog[key]
+    if (!existing) return null
+    const updated = patch(existing)
+    catalog[key] = updated
+    await writeCatalog(catalog)
+    return updated
   })
 }
 
