@@ -224,3 +224,31 @@
 
 - No rights-cleared movie or episode files are bundled (TMDB supplies metadata only), so the library ships empty; the streaming and download features activate per title once a file is registered in `/admin` or `content/catalog.json`.
 - On serverless Vercel deployments uploads, local streaming and the FFmpeg download engine stay disabled by design (`501`); run the media side on the Node/Render/Docker setup in `DEPLOYMENT.md`.
+
+## 30 Dec 2026 — one-tap download pass
+
+### Changed
+
+- **Download is now one tap, with no per-download admin approval.** Tapping **Download** on a movie page, an episode player or `/downloads?movie=…` starts the server job immediately. When FFmpeg finishes, the browser download begins automatically; the visitor only sees "Scanning the movie…", "Preparing your download…", then "Download started".
+- A **Save file** button stays visible after the automatic attempt (for mobile browsers that block automatic saves), plus **Download again** to re-save the prepared file without re-processing.
+- `/downloads` passes `autoStart` to `DownloadPanel`; the player's Download button and the movie page's Download pill both lead there.
+- Progress wording no longer names FFmpeg/FFprobe or internal paths. The container label shows one cleaned value (`MOV`).
+- Admin token + rights confirmation are still required once to register a file (upload or allow-listed direct link). They are never requested at download time.
+- **No scraping was added.** The scan/prepare step only runs on files already registered in the J4 MOVIES library. The app does not scrape streaming/embed hosts, extract streams, or bypass DRM/paywalls/logins; titles without a registered source show "Download unavailable".
+
+### Verified in the running dev preview (Chromium via agent-browser, 1280×800 and 375×667)
+
+- Registered a synthetic 6 s 1280×720 H.264/AAC clip as movie `603` through `POST /api/admin/upload` (admin bearer token, `rightsConfirmed=true`).
+- `GET /downloads?movie=603`: no click needed beyond opening the page after tapping Download — the job ran and the browser saved `The Matrix (1999).mp4` to its Downloads folder with no extra prompt.
+- The saved browser file is byte-identical (SHA-256) to the FFmpeg output in `/tmp`; FFprobe reports H.264 1280×720 + AAC, 6.01 s; an extracted frame shows the **J4 MOVIES** watermark top-right.
+- Movie page `/movies/603` → Download pill → `/downloads?movie=603` → automatic second download (`The Matrix (1999) (1).mp4`).
+- Player on `/movies/603` still plays the registered library file (`duration 6`, `readyState 4`, `1280×720`, playing, no media error); `GET /api/media/603?type=movie` → `200 video/mp4` with Range support.
+- TV episode: uploaded to `tv:1396:1:1`, `POST /api/download/job?id=1396&type=tv&season=1&episode=1` → ready in ~1 s → attachment `Breaking Bad (2008).mp4`, watermarked output verified by FFprobe. Mobile 375×667 page shows "Download started", matches the expected TV UI, and has no horizontal overflow (`scrollWidth 375 = clientWidth 375`).
+- No source: `/downloads?movie=550` (before cleanup: after removal) → "Download unavailable", "Not available" button disabled, no console errors.
+- Invalid id: `/downloads?movie=abc` → "No title selected" message, no crash.
+- Test entries and uploaded files removed afterwards: `content/catalog.json` is `{}` and `public/media` contains only `.gitkeep`.
+- `pnpm typecheck`: clean. `pnpm test`: 22/22 passing. `pnpm build` (Next.js 16.4.6, Turbopack): compiled successfully, TypeScript finished clean, `/downloads` and all API routes built.
+
+### Not done (deliberately)
+
+- Scraping or downloading video from streaming providers/embed hosts was requested but not implemented: it would extract copyrighted streams without permission and contradicts the project's own rules. Downloads only work for files uploaded to the J4 MOVIES library or direct files on an allow-listed host that the owner has rights to distribute.

@@ -33,8 +33,12 @@ export default async function DownloadsPage({ searchParams }: { searchParams: Pr
           <h1 className="flex items-center gap-3 font-serif text-2xl sm:text-3xl"><DownloadIcon aria-hidden="true" className="size-7" />Downloads</h1>
           <Link href="/" className="pill"><PlayCircleIcon aria-hidden="true" className="size-4" />Browse movies</Link>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Downloads are available for selected titles.</p>
-        <DownloadPanel movie={movie} mediaType={mediaType} season={season} episode={episode} />
+        <p className="mt-3 text-sm text-muted-foreground">
+          {movie
+            ? 'Your download starts automatically: J4 MOVIES scans the movie, prepares the watermarked file and sends it to your browser.'
+            : 'Open a film or episode page and choose Download to start a one-tap download.'}
+        </p>
+        <DownloadPanel movie={movie} mediaType={mediaType} season={season} episode={episode} autoStart />
       </div>
     </main>
   )

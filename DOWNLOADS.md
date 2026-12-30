@@ -23,12 +23,19 @@ The source must be a direct HTTPS video file ending in `.mp4`, `.m4v`, `.webm`, 
 
 Alternatively, use `/admin` to upload a rights-cleared file after configuring `J4_ADMIN_UPLOAD_TOKEN`. Admin uploads are registered in the persistent catalogue as `/media/...` sources. Local media paths are constrained to the media directory. Do not use streaming-page, iframe, login, or DRM-protected URLs.
 
-## Download behaviour
+## Download behaviour (one tap, no per-download approval)
 
-- Prepares a temporary watermarked MP4 before serving it as an attachment.
-- Shows processing progress, then a **Save file** link that downloads the prepared MP4 as an attachment (never auto-clicks, so browsers do not block it).
-- Direct, unwatermarked downloads are rejected.
+- A visitor taps **Download** (movie page, episode player or `/downloads?movie=…`). Nothing else is required from them or from an administrator.
+- The server immediately starts scanning the title's registered file with FFprobe, prepares a watermarked H.264/AAC MP4 with FFmpeg, then returns it as an attachment. The browser download starts automatically when the file is ready.
+- While this runs the visitor only sees a progress line ("Scanning the movie…", "Preparing your download…"). Internal paths, source hosts and FFmpeg details are not shown in the UI.
+- If a browser blocks the automatic save (some mobile browsers do), a **Save file** button appears for a single tap; **Download again** repeats the save without re-processing.
+- Admin authorisation is only needed once, to register a rights-cleared source (upload or allow-listed direct URL). It is never requested at download time.
+- Direct, unwatermarked downloads are rejected (`?file=1` on the raw download route returns 409).
 - Jobs and prepared outputs are held on the running server temporarily; a single-instance Node deployment is required for this in-memory job model.
+
+## What this does not do
+
+J4 MOVIES never scrapes streaming sites, embed pages or video hosts, and never extracts, rips or decrypts protected streams. The scan/prepare step only runs on files already in the J4 MOVIES library: uploads you own or direct files you are licensed to distribute (registered in `/admin` or `content/catalog.json`). Titles without a registered source show "Download unavailable" — there is no fallback that pulls a movie from a third-party site.
 
 ## Important limitation
 
@@ -41,8 +48,3 @@ This project can store rights-cleared movie files on its own server disk; it doe
 **Deployment requirement:** the Node server must have a writable, persistent disk and must allow request bodies at least as large as your movie files. The included Render blueprint attaches a 1 GB disk at `/app/public/media` and limits individual uploads to 800 MB, leaving room for the catalogue and temporary file operations. Persistent disks and the configured standard service may incur hosting charges. Increase the disk/cap only after considering costs and available capacity. Ephemeral/serverless filesystems will lose uploaded movies on restart/redeploy and are not suitable as the movie store. Back up the mounted media directory (including its `catalog.json`). The admin upload page is protected by the server-side token; never put that token in public source code or commit `.env.local`.
 
 This is a self-hosted file origin, not a source of commercial movie content. Upload only files you own or are licensed to distribute. No DRM, paywall, login, or streaming-provider restrictions are bypassed.
-
-
-## Embedded player ad behaviour
-
-J4 MOVIES requests the provider-documented VIP player first. The provider describes VIP as showing one popup and falling back to its normal player when VIP is unavailable. This is not an ad-free guarantee. Ads supplied inside a cross-origin host/player cannot be inspected or removed by J4 MOVIES; the first-party ad protections apply to the J4 MOVIES website itself.
