@@ -26,7 +26,7 @@ Alternatively, use `/admin` to upload a rights-cleared file after configuring `J
 ## Download behaviour
 
 - Prepares a temporary watermarked MP4 before serving it as an attachment.
-- Uses the Save File Picker with progress where the browser supports it; otherwise shows a Save link after processing, which the user taps to start the browser download.
+- Shows processing progress, then a **Save file** link that downloads the prepared MP4 as an attachment (never auto-clicks, so browsers do not block it).
 - Direct, unwatermarked downloads are rejected.
 - Jobs and prepared outputs are held on the running server temporarily; a single-instance Node deployment is required for this in-memory job model.
 

@@ -198,3 +198,29 @@
 
 - Admin in the live preview: the supplied `J4_ADMIN_UPLOAD_TOKEN` is 10 characters; the app requires at least 24 and shows “Admin access is not configured” (login returns HTTP 503) until the variable is replaced.
 - Playing or downloading a real rights-cleared movie/episode file: no authorised file was supplied, so end-to-end playback and watermarked download remain unverified (earlier synthetic-fixture runs exercised the upload/watermark pipeline).
+
+## 30 Dec 2026 — streaming and download engine verification pass
+
+### Fixes
+
+- **Admin sign-in unlocked for the configured token.** `J4_ADMIN_UPLOAD_TOKEN` is 8 characters; the old 24-character minimum rejected it, so `/admin` reported “not configured” and no source could be registered. The accepted minimum is now 8 (`MIN_ADMIN_TOKEN_LENGTH`), while 24+ characters remains the recommended strength (`RECOMMENDED_ADMIN_TOKEN_LENGTH`). `/api/admin/session` returns `weakToken`, `/api/health` reports `adminTokenStrong`, and a signed-in admin with a short token sees a non-blocking advisory in `/admin` to replace it with `openssl rand -base64 32` before public exposure. Sign-in stays rate-limited (10 attempts / 10 min per IP) and sessions remain HttpOnly, SameSite=Strict, HMAC-signed.
+- **TV episode Download links.** The player’s Download button and the “Prepare a compatible MP4” link dropped `type`/`season`/`episode`. `/downloads` now accepts and validates `movie`, `type`, `season` and `episode`, and the player builds the full episode-aware link.
+- **Replaced uploads no longer leak files.** `upsertSource` now deletes the previous local `/media/...` file when a title is re-uploaded with a different file (containment-checked against the media root).
+
+### Verified in the running preview (dev server, Node runtime, FFmpeg 7.0.2)
+
+- Admin: wrong token → 401; configured 8-character token → 200 session cookie; cross-origin cookie mutation → 403; unauthenticated upload → 401; upload form + remove flow exercised in the browser (`Uploaded …`, `Source and uploaded file removed.`).
+- Upload: 641×361 H.264/AAC clip uploaded via `/admin` → FFprobe-verified, registered as `603`, file stored under `public/media`.
+- Player API: `GET /api/player/603` → direct library URL; TV `?type=tv&season=1&episode=1` resolves `tv:1396:1:1`.
+- Streaming route: `HEAD` 200 `video/mp4`; `Range: bytes=0-1023` → 206 with `Content-Range: bytes 0-1023/887688`; `bytes=-512` → 206 suffix range; full GET → 200 with exact byte count; unsatisfiable range → 416 `bytes */887688`; invalid id / missing TV tuple → 400.
+- Browser playback (Chromium via agent-browser): Watch on `/movies/603` played the registered file (`readyState 4`, `duration 8`, `640×360`, advancing `currentTime`, no media error); the same worked for the registered episode on `/tv/1396?season=1&episode=1`.
+- Subtitles: SRT in the library is served as `text/vtt`, and the browser `<track>` loaded 2 cues with the subtitle selector on; unknown track id → 404.
+- Download engine: `/api/download/info` reports FFprobe metadata; `?file=1` on the raw download route → 409; job create → ready; output MP4 probed as 8.01 s H.264/AAC 640×360 `yuv420p`; frame grab shows the J4 MOVIES watermark; `Content-Disposition` attachment filename correct. Dedupe (second POST reuses the running job), concurrency cap (second title → 429), cancellation (DELETE → status `cancelled`) and TV episode job all passed.
+- Browser download: “Prepare authorised file” → “Save file” link; clicking it saved a 974,133-byte watermarked MP4 (verified with FFprobe). QA recording: `j4-stream-download-qa-edited.mp4`.
+- Re-upload to the same key leaves exactly one file in the media directory; removing the test source through `/admin` emptied `content/catalog.json` and deleted the uploaded file.
+- `pnpm typecheck`: clean. `pnpm test`: 22/22 passing.
+
+### Still required from the owner
+
+- No rights-cleared movie or episode files are bundled (TMDB supplies metadata only), so the library ships empty; the streaming and download features activate per title once a file is registered in `/admin` or `content/catalog.json`.
+- On serverless Vercel deployments uploads, local streaming and the FFmpeg download engine stay disabled by design (`501`); run the media side on the Node/Render/Docker setup in `DEPLOYMENT.md`.

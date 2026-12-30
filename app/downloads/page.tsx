@@ -8,8 +8,24 @@ export const metadata: Metadata = {
   description: 'Your J4 MOVIES downloads.',
 }
 
-export default async function DownloadsPage({ searchParams }: { searchParams: Promise<{ movie?: string }> }) {
-  const movie = Number((await searchParams).movie) || undefined
+type DownloadsSearchParams = {
+  movie?: string
+  type?: string
+  season?: string
+  episode?: string
+}
+
+function positiveInteger(raw: string | undefined): number | undefined {
+  const value = Number(raw)
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined
+}
+
+export default async function DownloadsPage({ searchParams }: { searchParams: Promise<DownloadsSearchParams> }) {
+  const query = await searchParams
+  const movie = positiveInteger(query.movie)
+  const mediaType = query.type === 'tv' ? 'tv' : 'movie'
+  const season = positiveInteger(query.season)
+  const episode = positiveInteger(query.episode)
   return (
     <main className="mx-auto min-h-[65vh] w-full max-w-4xl px-5 py-8 sm:px-8">
       <div className="panel p-6 sm:p-10">
@@ -18,7 +34,7 @@ export default async function DownloadsPage({ searchParams }: { searchParams: Pr
           <Link href="/" className="pill"><PlayCircleIcon aria-hidden="true" className="size-4" />Browse movies</Link>
         </div>
         <p className="mt-3 text-sm text-muted-foreground">Downloads are available for selected titles.</p>
-        <DownloadPanel movie={movie} />
+        <DownloadPanel movie={movie} mediaType={mediaType} season={season} episode={episode} />
       </div>
     </main>
   )

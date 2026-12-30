@@ -14,6 +14,8 @@ export type AdminLimits = {
 type SessionInfo = {
   authenticated: boolean
   configured: boolean
+  weakToken?: boolean
+  recommendedTokenLength?: number
   limits?: AdminLimits
 }
 
@@ -86,8 +88,8 @@ export function AdminPanel() {
       <div className="mt-8 rounded-2xl border border-border bg-card p-5 text-sm text-muted-foreground">
         <h2 className="font-semibold text-foreground">Admin access is not configured</h2>
         <p className="mt-2">
-          Set <code className="font-mono text-foreground">J4_ADMIN_UPLOAD_TOKEN</code> (at least 24 characters) in the
-          server environment, then reload this page. Generate one with{' '}
+          Set <code className="font-mono text-foreground">J4_ADMIN_UPLOAD_TOKEN</code> (at least 8 characters) in the
+          server environment, then reload this page. A longer random value is safer — generate one with{' '}
           <code className="font-mono text-foreground">openssl rand -base64 32</code>.
         </p>
       </div>
@@ -145,6 +147,14 @@ export function AdminPanel() {
           Sign out
         </Button>
       </div>
+      {session.weakToken && (
+        <p className="rounded-xl border border-border bg-card p-4 text-xs text-muted-foreground">
+          Your <code className="font-mono text-foreground">J4_ADMIN_UPLOAD_TOKEN</code> is shorter than the recommended{' '}
+          {session.recommendedTokenLength ?? 24} characters. Sign-in works, but replace it with a long random value (for
+          example from <code className="font-mono text-foreground">openssl rand -base64 32</code>) before exposing this
+          server publicly.
+        </p>
+      )}
       <AdminSourceList limits={session.limits} />
     </div>
   )

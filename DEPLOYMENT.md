@@ -21,7 +21,7 @@ The serverless limits are platform constraints, not configuration: Vercel functi
 2. In Render choose **New → Blueprint** and select the repo.
 3. Set the secret values when prompted:
    - `TMDB_READ_ACCESS_TOKEN` – TMDB v4 read access token.
-   - `J4_ADMIN_UPLOAD_TOKEN` – at least 24 random characters (`openssl rand -base64 32`).
+   - `J4_ADMIN_UPLOAD_TOKEN` – at least 8 characters; use 24+ random characters (`openssl rand -base64 32`) on any public server.
    - `DOWNLOAD_ALLOWED_HOSTS` – optional allow-list for remote direct files.
 4. Deploy. `J4_MEDIA_DIR=/app/public/media` and `J4_CATALOG_PATH=/app/public/media/catalog.json` keep the registry and uploaded files on the persistent disk.
 5. Open `https://<service>.onrender.com/api/health` and confirm `status: "ok"` (with TMDB and admin token configured) and `ffmpegAvailable` / `ffprobeAvailable` both `true`.
@@ -75,7 +75,7 @@ pnpm start            # PORT defaults to 3000; set PORT to change it
 | `TMDB_READ_ACCESS_TOKEN` | Yes for catalogue | Server-side only |
 | `TMDB_API_KEY` | Alternative to above | |
 | `J4_WATCH_REGION` | No | Default `NG` |
-| `J4_ADMIN_UPLOAD_TOKEN` | Yes for admin/media | ≥ 24 characters; signs session cookies |
+| `J4_ADMIN_UPLOAD_TOKEN` | Yes for admin/media | ≥ 8 characters (24+ recommended; flagged when short); signs session cookies |
 | `DOWNLOAD_ALLOWED_HOSTS` | No | Comma-separated hostnames; subdomains are accepted |
 | `J4_MEDIA_DIR` | Recommended on hosts | Absolute path on persistent disk |
 | `J4_CATALOG_PATH` | Recommended on hosts | Absolute path on persistent disk |

@@ -6,6 +6,9 @@ import {
   ADMIN_SESSION_TTL_MS,
   createSessionToken,
   isAdminConfigured,
+  isAdminTokenStrong,
+  MIN_ADMIN_TOKEN_LENGTH,
+  RECOMMENDED_ADMIN_TOKEN_LENGTH,
   revokeSessionToken,
   verifyAdminToken,
   verifySessionToken,
@@ -42,6 +45,8 @@ export async function GET(request: NextRequest) {
     {
       authenticated: verifySessionToken(request.cookies.get(ADMIN_COOKIE)?.value),
       configured: isAdminConfigured(),
+      weakToken: isAdminConfigured() && !isAdminTokenStrong(),
+      recommendedTokenLength: RECOMMENDED_ADMIN_TOKEN_LENGTH,
       limits: {
         maxUploadBytes: limits.maxUploadBytes(),
         maxDownloadBytes: limits.maxDownloadBytes(),
@@ -56,8 +61,7 @@ export async function POST(request: NextRequest) {
   if (!isAdminConfigured()) {
     return NextResponse.json(
       {
-        error:
-          'Admin access is not configured on this server. Set J4_ADMIN_UPLOAD_TOKEN (at least 24 characters) in the server environment.',
+        error: `Admin access is not configured on this server. Set J4_ADMIN_UPLOAD_TOKEN (at least ${MIN_ADMIN_TOKEN_LENGTH} characters) in the server environment.`,
       },
       { status: 503, headers: noStore },
     )

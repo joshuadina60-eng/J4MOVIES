@@ -2,7 +2,10 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 
 export const ADMIN_COOKIE = 'j4_admin_session'
 export const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000
-export const MIN_ADMIN_TOKEN_LENGTH = 24
+/** Shortest token the server will accept so a configured passphrase still works. */
+export const MIN_ADMIN_TOKEN_LENGTH = 8
+/** Length at or above which a token is treated as a strong random secret. */
+export const RECOMMENDED_ADMIN_TOKEN_LENGTH = 24
 
 /** The admin token is only ever read on the server from the environment. */
 export function readAdminToken(env: NodeJS.ProcessEnv = process.env): string | null {
@@ -13,6 +16,12 @@ export function readAdminToken(env: NodeJS.ProcessEnv = process.env): string | n
 export function isAdminConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   const token = readAdminToken(env)
   return Boolean(token && token.length >= MIN_ADMIN_TOKEN_LENGTH)
+}
+
+/** True when the configured token is long enough to resist online guessing. */
+export function isAdminTokenStrong(env: NodeJS.ProcessEnv = process.env): boolean {
+  const token = readAdminToken(env)
+  return Boolean(token && token.length >= RECOMMENDED_ADMIN_TOKEN_LENGTH)
 }
 
 function safeEqual(a: string, b: string): boolean {

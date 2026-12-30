@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DownloadIcon,
   LoaderCircleIcon,
@@ -67,6 +67,16 @@ export function MoviePlayer({
   const shellRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const requestRef = useRef<AbortController | null>(null)
+
+  const downloadHref = useMemo(() => {
+    const params = new URLSearchParams({ movie: String(movieId) })
+    if (mediaType === 'tv') {
+      params.set('type', 'tv')
+      params.set('season', String(season))
+      params.set('episode', String(episode))
+    }
+    return `/downloads?${params.toString()}`
+  }, [movieId, mediaType, season, episode])
 
   useEffect(() => {
     requestRef.current?.abort()
@@ -295,7 +305,7 @@ export function MoviePlayer({
                   >
                     <RefreshCwIcon aria-hidden="true" className="size-4" /> Retry playback
                   </button>
-                  <a href={`/downloads?movie=${movieId}`} className="text-xs text-white/70 underline underline-offset-4">
+                  <a href={downloadHref} className="text-xs text-white/70 underline underline-offset-4">
                     Prepare a compatible MP4
                   </a>
                 </div>
@@ -383,7 +393,7 @@ export function MoviePlayer({
               <button type="button" className={controlButton} onClick={toggleFullscreen} aria-pressed={fullscreen}>
                 {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
               </button>
-              <a href={`/downloads?movie=${movieId}`} className={`${controlButton} border-primary/50`}>
+              <a href={downloadHref} className={`${controlButton} border-primary/50`}>
                 <DownloadIcon aria-hidden="true" className="size-4" />
                 Download
               </a>

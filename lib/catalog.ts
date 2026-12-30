@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
   catalogKeyFor,
@@ -103,12 +103,30 @@ export function inputFor(src: string): string {
   return file
 }
 
+/** Deletes a registered /media file only after confirming it stays inside the media root. */
+async function deleteLocalMedia(src: string): Promise<boolean> {
+  if (!src.startsWith('/media/')) return false
+  try {
+    const root = await realpath(mediaRoot()).catch(() => mediaRoot())
+    const file = await realpath(inputFor(src))
+    if (!file.startsWith(root + path.sep)) return false
+    await rm(file, { force: true })
+    return true
+  } catch (error) {
+    console.error('[J4] Registered file could not be removed:', error instanceof Error ? error.message : error)
+    return false
+  }
+}
+
 export async function upsertSource(key: string, source: CatalogSource): Promise<void> {
   if (!isValidCatalogKey(key)) throw new Error('Invalid catalog key')
   await withCatalogLock(async () => {
     const catalog = await readCatalog()
+    const previous = catalog[key]
     catalog[key] = source
     await writeCatalog(catalog)
+    // Replacing an uploaded source with a different file leaves the old file orphaned otherwise.
+    if (previous && previous.src !== source.src) await deleteLocalMedia(previous.src)
   })
 }
 
@@ -120,15 +138,7 @@ export async function removeSource(key: string): Promise<{ removed: boolean; fil
     if (!existing) return { removed: false, fileDeleted: false }
     delete catalog[key]
     await writeCatalog(catalog)
-    let fileDeleted = false
-    if (existing.src.startsWith('/media/')) {
-      try {
-        await rm(inputFor(existing.src), { force: true })
-        fileDeleted = true
-      } catch (error) {
-        console.error('[J4] Registered file could not be removed:', error instanceof Error ? error.message : error)
-      }
-    }
+    const fileDeleted = await deleteLocalMedia(existing.src)
     return { removed: true, fileDeleted }
   })
 }

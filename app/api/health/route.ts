@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { access, constants, mkdir } from 'node:fs/promises'
 import { NextResponse } from 'next/server'
-import { isAdminConfigured, MIN_ADMIN_TOKEN_LENGTH } from '@/lib/admin-auth'
+import { isAdminConfigured, isAdminTokenStrong, MIN_ADMIN_TOKEN_LENGTH, RECOMMENDED_ADMIN_TOKEN_LENGTH } from '@/lib/admin-auth'
 import { catalogPath, mediaRoot } from '@/lib/catalog'
 import { isServerless, mediaManagementAvailable } from '@/lib/config'
 
@@ -51,6 +51,8 @@ export async function GET() {
     tmdbConfigured: Boolean(process.env.TMDB_READ_ACCESS_TOKEN?.trim() || process.env.TMDB_API_KEY?.trim()),
     adminTokenConfigured: isAdminConfigured(),
     adminTokenMinLength: MIN_ADMIN_TOKEN_LENGTH,
+    adminTokenRecommendedLength: RECOMMENDED_ADMIN_TOKEN_LENGTH,
+    adminTokenStrong: isAdminTokenStrong(),
     mediaManagementAvailable: mediaManagementAvailable(),
     mediaDirectoryWritable,
     catalogReadable,

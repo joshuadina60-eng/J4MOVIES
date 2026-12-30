@@ -4,7 +4,9 @@ import {
   ADMIN_SESSION_TTL_MS,
   createSessionToken,
   isAdminConfigured,
+  isAdminTokenStrong,
   MIN_ADMIN_TOKEN_LENGTH,
+  RECOMMENDED_ADMIN_TOKEN_LENGTH,
   revokeSessionToken,
   verifyAdminToken,
   verifySessionToken,
@@ -18,8 +20,19 @@ test('admin access fails closed when the token is missing or too short', () => {
   assert.equal(isAdminConfigured({ J4_ADMIN_UPLOAD_TOKEN: '   ' } as unknown as NodeJS.ProcessEnv), false)
   assert.equal(isAdminConfigured({ J4_ADMIN_UPLOAD_TOKEN: 'short' } as unknown as NodeJS.ProcessEnv), false)
   assert.equal(isAdminConfigured({ J4_ADMIN_UPLOAD_TOKEN: 'x'.repeat(MIN_ADMIN_TOKEN_LENGTH - 1) } as unknown as NodeJS.ProcessEnv), false)
+  assert.equal(isAdminConfigured({ J4_ADMIN_UPLOAD_TOKEN: 'x'.repeat(MIN_ADMIN_TOKEN_LENGTH) } as unknown as NodeJS.ProcessEnv), true)
   assert.equal(isAdminConfigured(env), true)
-  assert.equal(verifyAdminToken(SECRET, {} as NodeJS.ProcessEnv), false)
+  assert.equal(verifyAdminToken(SECRET, {} as unknown as NodeJS.ProcessEnv), false)
+})
+
+test('short configured tokens are accepted but flagged as weak', () => {
+  const shortToken = { J4_ADMIN_UPLOAD_TOKEN: 'ADMIN1@W' } as unknown as NodeJS.ProcessEnv
+  assert.equal(isAdminConfigured(shortToken), true)
+  assert.equal(verifyAdminToken('ADMIN1@W', shortToken), true)
+  assert.equal(isAdminTokenStrong(shortToken), false)
+  assert.equal(isAdminTokenStrong({ J4_ADMIN_UPLOAD_TOKEN: 'x'.repeat(RECOMMENDED_ADMIN_TOKEN_LENGTH) } as unknown as NodeJS.ProcessEnv), true)
+  assert.equal(isAdminTokenStrong(env), true)
+  assert.equal(isAdminTokenStrong({} as NodeJS.ProcessEnv), false)
 })
 
 test('the configured token is verified by exact match', () => {

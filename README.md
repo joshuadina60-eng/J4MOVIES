@@ -27,7 +27,7 @@ pnpm dev                          # http://localhost:3000
 ```
 
 1. Set `TMDB_READ_ACCESS_TOKEN` (TMDB v4 read access token) so the catalogue loads.
-2. Set `J4_ADMIN_UPLOAD_TOKEN` to a long random value (`openssl rand -base64 32`, minimum 24 characters).
+2. Set `J4_ADMIN_UPLOAD_TOKEN` (minimum 8 characters; 24+ random characters from `openssl rand -base64 32` is recommended).
 3. Open `/admin`, sign in, and register a file you own or are allowed to distribute.
 4. Open the title's page and press **Watch**.
 
@@ -50,7 +50,7 @@ All variables are server-side only. Never prefix them with `NEXT_PUBLIC_`.
 | `TMDB_READ_ACCESS_TOKEN` | Yes (catalogue) | TMDB v4 bearer token |
 | `TMDB_API_KEY` | No | Alternative to the bearer token |
 | `J4_WATCH_REGION` | No | Two-letter region for TMDB watch providers (default `NG`) |
-| `J4_ADMIN_UPLOAD_TOKEN` | Yes (admin/media) | Admin token, ≥ 24 characters; also the session signing key |
+| `J4_ADMIN_UPLOAD_TOKEN` | Yes (admin/media) | Admin token, ≥ 8 characters (24+ recommended and flagged in `/admin` when shorter); also the session signing key |
 | `DOWNLOAD_ALLOWED_HOSTS` | No | Comma-separated hostnames allowed as remote media sources |
 | `J4_MEDIA_DIR` | No | Media directory (default `public/media`) |
 | `J4_CATALOG_PATH` | No | JSON source registry (default `content/catalog.json`) |
