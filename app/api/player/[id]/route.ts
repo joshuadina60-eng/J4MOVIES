@@ -1,67 +1,61 @@
 import { NextResponse } from 'next/server'
 import { getSource } from '@/lib/catalog'
 
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
 type RouteContext = { params: Promise<{ id: string }> }
 
-function error(message: string, status = 502) {
-  return NextResponse.json({ error: message }, { status, headers: { 'Cache-Control': 'no-store' } })
+const noStore = { 'Cache-Control': 'no-store' }
+
+function fail(message: string, status: number) {
+  return NextResponse.json({ error: message }, { status, headers: noStore })
 }
 
+/**
+ * Playback only ever comes from the server-side library: a local `/media` file
+ * or an HTTPS file on a host the administrator allow-listed. Titles without a
+ * registered, rights-cleared source return 404 instead of a third-party embed.
+ */
 export async function GET(request: Request, { params }: RouteContext) {
   const { id: rawId } = await params
   const id = Number(rawId)
-  if (!Number.isSafeInteger(id) || id <= 0) return error('Invalid movie ID.', 400)
+  if (!Number.isSafeInteger(id) || id <= 0) return fail('Invalid title id.', 400)
 
-  const own = await getSource(id)
-  if (own) return NextResponse.json({ url: own.src, subtitles: own.subtitles ?? [] }, { headers: { 'Cache-Control': 'no-store' } })
+  const requestUrl = new URL(request.url)
+  const mediaType = requestUrl.searchParams.get('type') === 'tv' ? 'tv' : 'movie'
+  const season = Number(requestUrl.searchParams.get('season'))
+  const episode = Number(requestUrl.searchParams.get('episode'))
 
-  const incoming = new URL(request.url)
-  const season = incoming.searchParams.get('season')
-  const episode = incoming.searchParams.get('episode')
-  if ((season && (!/^\d+$/.test(season) || Number(season) < 1)) ||
-      (episode && (!/^\d+$/.test(episode) || Number(episode) < 1))) {
-    return error('Invalid season or episode.', 400)
+  if (mediaType === 'tv' && (!Number.isSafeInteger(season) || season < 1 || !Number.isSafeInteger(episode) || episode < 1)) {
+    return fail('Invalid season or episode.', 400)
   }
 
-  const providerParams = new URLSearchParams({
-    video_id: String(id),
-    tmdb: '1',
-    season: season ?? '0',
-    episode: episode ?? '0',
-    player_font: 'Poppins',
-    player_bg_color: '000000',
-    player_font_color: 'ffffff',
-    player_primary_color: '34cfeb',
-    player_secondary_color: '6900e0',
-    player_loader: '1',
-    // Ask the provider to use its default source and hide its source selector.
-    // The provider may ignore these preferences or still show its own UI.
-    preferred_server: '0',
-    player_sources_toggle_type: '0',
-  })
-
-  try {
-    const response = await fetch(`https://getsuperembed.link/?${providerParams.toString()}`, {
-      headers: { Accept: 'text/plain, */*' },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-    })
-    if (!response.ok) return error('This movie cannot be played right now. Please try again.')
-    const result = (await response.text()).trim()
-    // SuperEmbed's endpoint returns the player URL as plain text. Never redirect to
-    // an arbitrary protocol or a URL supplied by the browser.
-    if (!/^https:\/\//i.test(result)) {
-      return error('This movie cannot be played right now. Please try again.')
-    }
-    let playerUrl: URL
-    try { playerUrl = new URL(result) } catch { return error('This movie cannot be played right now. Please try again.') }
-    if (playerUrl.protocol !== 'https:') return error('This movie cannot be played right now. Please try again.')
-    return NextResponse.json(
-      { url: playerUrl.toString() },
-      { headers: { 'Cache-Control': 'no-store' } },
-    )
-  } catch (reason) {
-    console.error('Player provider request failed:', reason)
-    return error('This movie cannot be played right now. Please try again.')
+  const source = await getSource(id, mediaType, season, episode)
+  if (!source) {
+    return fail('This title is not available in the J4 MOVIES library yet.', 404)
   }
+
+  const query = new URLSearchParams({ type: mediaType })
+  if (mediaType === 'tv') {
+    query.set('season', String(season))
+    query.set('episode', String(episode))
+  }
+
+  const subtitles = (source.subtitles ?? []).map((track, index) => ({
+    label: track.label,
+    lang: track.lang,
+    src: `/api/media/${id}?sid=${index}&${query.toString()}`,
+  }))
+
+  return NextResponse.json(
+    {
+      url: `/api/media/${id}?${query.toString()}`,
+      subtitles,
+      provider: 'J4 MOVIES library',
+      type: 'direct',
+      title: source.title,
+    },
+    { headers: noStore },
+  )
 }

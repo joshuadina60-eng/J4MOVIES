@@ -1,0 +1,251 @@
+/**
+ * Pure media rules shared by the API routes, the download pipeline and the
+ * test suite. This module must stay free of runtime imports so it can be
+ * executed directly by `node --test` (type stripping).
+ */
+
+export const VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.webm', '.mov', '.ogv'] as const
+export const SUBTITLE_EXTENSIONS = ['.vtt', '.srt'] as const
+
+const VIDEO_CONTENT_TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.ogv': 'video/ogg',
+}
+
+export type SubtitleTrack = {
+  label: string
+  lang: string
+  src: string
+}
+
+export type CatalogSource = {
+  title: string
+  year: number
+  rights: string
+  src: string
+  subtitles?: SubtitleTrack[]
+}
+
+export type CatalogKey = {
+  id: number
+  mediaType: 'movie' | 'tv'
+  season?: number
+  episode?: number
+}
+
+export function extensionOf(filePath: string): string {
+  const withoutQuery = filePath.split(/[?#]/)[0] ?? ''
+  const base = withoutQuery.split(/[\\/]/).pop() ?? ''
+  const dot = base.lastIndexOf('.')
+  return dot > 0 ? base.slice(dot).toLowerCase() : ''
+}
+
+export function isAllowedVideoExtension(ext: string): boolean {
+  return (VIDEO_EXTENSIONS as readonly string[]).includes(ext.toLowerCase())
+}
+
+export function videoContentType(filePath: string): string {
+  return VIDEO_CONTENT_TYPES[extensionOf(filePath)] ?? 'application/octet-stream'
+}
+
+export function parseAllowedHosts(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((host) => host.trim().toLowerCase().replace(/\.$/, ''))
+    .filter((host) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host))
+}
+
+export function isAllowedHost(hostname: string, allowedHosts: readonly string[]): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '')
+  return allowedHosts.some((allowed) => host === allowed || host.endsWith(`.${allowed}`))
+}
+
+/** Only files inside the configured media directory can be addressed with /media/. */
+export function safeMediaRelativePath(src: string): string | null {
+  if (typeof src !== 'string' || !src.startsWith('/media/')) return null
+  const relative = src.slice('/media/'.length)
+  if (!relative || relative.length > 300) return null
+  const parts = relative.split('/')
+  if (parts.some((part) => !part || part === '.' || part === '..' || /[\\\0]/.test(part))) return null
+  return relative
+}
+
+export function validateRemoteVideoUrl(raw: unknown, allowedHosts: readonly string[]): URL | null {
+  if (typeof raw !== 'string' || raw.length > 2048) return null
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) return null
+  if (!isAllowedHost(url.hostname, allowedHosts)) return null
+  if (!isAllowedVideoExtension(extensionOf(url.pathname))) return null
+  return url
+}
+
+export function validateSubtitleTrack(value: unknown, allowedHosts: readonly string[]): SubtitleTrack | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Record<string, unknown>
+  const label = typeof raw.label === 'string' ? raw.label.trim().slice(0, 60) : ''
+  const lang = typeof raw.lang === 'string' ? raw.lang.trim() : ''
+  const src = typeof raw.src === 'string' ? raw.src : ''
+  if (!label || !/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(lang)) return null
+  const isSubtitleFile = (pathname: string) =>
+    (SUBTITLE_EXTENSIONS as readonly string[]).includes(extensionOf(pathname))
+
+  if (src.startsWith('/media/')) {
+    const relative = safeMediaRelativePath(src)
+    if (!relative || !isSubtitleFile(relative)) return null
+    return { label, lang, src }
+  }
+  let url: URL
+  try {
+    url = new URL(src)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash) return null
+  if (!isAllowedHost(url.hostname, allowedHosts) || !isSubtitleFile(url.pathname)) return null
+  return { label, lang, src: url.toString() }
+}
+
+export function catalogKeyFor(
+  id: number,
+  mediaType: 'movie' | 'tv' = 'movie',
+  season?: number,
+  episode?: number,
+): string | null {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 999_999_999_999) return null
+  if (mediaType === 'movie') return String(id)
+  if (!Number.isSafeInteger(season) || (season as number) < 1 || (season as number) > 200) return null
+  if (!Number.isSafeInteger(episode) || (episode as number) < 1 || (episode as number) > 5000) return null
+  return `tv:${id}:${season}:${episode}`
+}
+
+export function isValidCatalogKey(key: string): boolean {
+  if (/^\d{1,12}$/.test(key)) return Number(key) >= 1
+  const match = /^tv:(\d{1,12}):(\d{1,3}):(\d{1,4})$/.exec(key)
+  if (!match) return false
+  const season = Number(match[2])
+  const episode = Number(match[3])
+  return Number(match[1]) >= 1 && season >= 1 && season <= 200 && episode >= 1 && episode <= 5000
+}
+
+export function validateCatalogEntry(value: unknown, allowedHosts: readonly string[]): CatalogSource | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Record<string, unknown>
+  if (typeof raw.title !== 'string' || !raw.title.trim() || raw.title.length > 200) return null
+  if (!Number.isInteger(raw.year) || (raw.year as number) < 1888 || (raw.year as number) > 2200) return null
+  if (typeof raw.rights !== 'string' || !raw.rights.trim() || raw.rights.length > 500) return null
+  if (typeof raw.src !== 'string' || raw.src.length > 2048) return null
+
+  let src: string
+  if (raw.src.startsWith('/media/')) {
+    const relative = safeMediaRelativePath(raw.src)
+    if (!relative || !isAllowedVideoExtension(extensionOf(relative))) return null
+    src = raw.src
+  } else {
+    const url = validateRemoteVideoUrl(raw.src, allowedHosts)
+    if (!url) return null
+    src = url.toString()
+  }
+
+  let subtitles: SubtitleTrack[] | undefined
+  if (Array.isArray(raw.subtitles)) {
+    subtitles = raw.subtitles
+      .map((track) => validateSubtitleTrack(track, allowedHosts))
+      .filter((track): track is SubtitleTrack => Boolean(track))
+      .slice(0, 20)
+    if (subtitles.length === 0) subtitles = undefined
+  }
+
+  return {
+    title: raw.title.trim(),
+    year: raw.year as number,
+    rights: raw.rights.trim(),
+    src,
+    ...(subtitles ? { subtitles } : {}),
+  }
+}
+
+export class ByteRangeError extends Error {
+  readonly code: 'invalid' | 'unsatisfied'
+
+  constructor(code: 'invalid' | 'unsatisfied') {
+    super(code)
+    this.name = 'ByteRangeError'
+    this.code = code
+  }
+}
+
+/** Parses a single-range `bytes=` header. Returns null when no header was sent. */
+export function parseByteRange(header: string | null, size: number): { start: number; end: number } | null {
+  if (!header) return null
+  if (!Number.isSafeInteger(size) || size <= 0) throw new ByteRangeError('unsatisfied')
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (!match || (!match[1] && !match[2])) throw new ByteRangeError('invalid')
+
+  let start: number
+  let end: number
+  if (!match[1]) {
+    const suffix = Number(match[2])
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) throw new ByteRangeError('invalid')
+    start = Math.max(0, size - suffix)
+    end = size - 1
+  } else {
+    start = Number(match[1])
+    end = match[2] ? Number(match[2]) : size - 1
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < 0) {
+      throw new ByteRangeError('invalid')
+    }
+    end = Math.min(end, size - 1)
+  }
+  if (start >= size || start > end) throw new ByteRangeError('unsatisfied')
+  return { start, end }
+}
+
+export function sanitizeFilename(input: string, fallback = 'J4 MOVIES'): string {
+  const cleaned = input
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned.slice(0, 120) || fallback
+}
+
+/** Browsers can only render WebVTT in <track>; SRT must be converted first. */
+export function srtToVtt(input: string): string {
+  const body = input
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+  return `WEBVTT\n\n${body.replace(/^WEBVTT[^\n]*\n+/i, '')}`
+}
+
+const BROWSER_VIDEO_CODECS = new Set(['h264', 'vp8', 'vp9', 'av1'])
+const BROWSER_AUDIO_CODECS = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac'])
+const BROWSER_CONTAINERS = new Set(['mp4', 'mov', 'webm', 'ogg'])
+
+export function assessPlayability(input: {
+  container: string
+  videoCodec: string | null
+  audioCodecs: string[]
+}): { playable: boolean; reason?: string } {
+  const containers = input.container.toLowerCase().split(',').map((value) => value.trim())
+  if (!containers.some((value) => BROWSER_CONTAINERS.has(value))) {
+    return { playable: false, reason: `The ${input.container || 'unknown'} container is not playable in browsers.` }
+  }
+  if (!input.videoCodec) return { playable: false, reason: 'No video stream was found.' }
+  if (!BROWSER_VIDEO_CODECS.has(input.videoCodec)) {
+    return { playable: false, reason: `The ${input.videoCodec} video codec is not playable in browsers.` }
+  }
+  const unsupportedAudio = input.audioCodecs.find((codec) => !BROWSER_AUDIO_CODECS.has(codec))
+  if (unsupportedAudio) {
+    return { playable: false, reason: `The ${unsupportedAudio} audio codec is not playable in browsers.` }
+  }
+  return { playable: true }
+}

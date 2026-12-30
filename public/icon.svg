@@ -1,31 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="velvet" x1="30" y1="20" x2="226" y2="238" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#4A1718"/>
-      <stop offset="1" stop-color="#160F10"/>
-    </linearGradient>
-    <linearGradient id="brass" x1="42" y1="36" x2="214" y2="220" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#F2D99A"/>
-      <stop offset="1" stop-color="#B8863B"/>
+    <linearGradient id="silver" x1="28" y1="25" x2="220" y2="232" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".48" stop-color="#b9bdc2"/>
+      <stop offset="1" stop-color="#555a61"/>
     </linearGradient>
   </defs>
-  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#velvet)"/>
-  <rect x="15" y="15" width="226" height="226" rx="48" stroke="url(#brass)" stroke-width="3"/>
-  <rect x="31" y="42" width="194" height="172" rx="18" stroke="url(#brass)" stroke-width="5"/>
-  <path d="M31 77H225M31 179H225" stroke="url(#brass)" stroke-width="4"/>
-  <g fill="#E8CD8D">
-    <rect x="45" y="53" width="17" height="13" rx="4"/>
-    <rect x="76" y="53" width="17" height="13" rx="4"/>
-    <rect x="107" y="53" width="17" height="13" rx="4"/>
-    <rect x="138" y="53" width="17" height="13" rx="4"/>
-    <rect x="169" y="53" width="17" height="13" rx="4"/>
-    <rect x="200" y="53" width="12" height="13" rx="4"/>
-    <rect x="45" y="190" width="17" height="13" rx="4"/>
-    <rect x="76" y="190" width="17" height="13" rx="4"/>
-    <rect x="107" y="190" width="17" height="13" rx="4"/>
-    <rect x="138" y="190" width="17" height="13" rx="4"/>
-    <rect x="169" y="190" width="17" height="13" rx="4"/>
-    <rect x="200" y="190" width="12" height="13" rx="4"/>
-  </g>
-  <text x="128" y="151" fill="#F4E8C8" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700" letter-spacing="-8" text-anchor="middle">J4</text>
+  <path d="M35 88 213 43l12 45H35Z" fill="url(#silver)" stroke="#f4f4f4" stroke-width="4"/>
+  <path d="m69 79 24-39 30 32m17-40 28 31m17-38 27 31" stroke="#161719" stroke-width="12"/>
+  <rect x="31" y="87" width="194" height="137" rx="12" fill="#151618" stroke="url(#silver)" stroke-width="7"/>
+  <rect x="47" y="103" width="162" height="105" rx="5" stroke="#9da1a6" stroke-width="3"/>
+  <circle cx="91" cy="155" r="38" stroke="url(#silver)" stroke-width="9"/>
+  <circle cx="91" cy="155" r="12" fill="url(#silver)"/>
+  <path d="m91 117 4 26m32 12-25 3m-11 35 1-26m-35-9 25-4m-9-28 14 20m35 21-24-10m-5 34 7-25m-40-14 26 2" stroke="#b8bcc1" stroke-width="5" stroke-linecap="round"/>
+  <path d="M145 128h45m-45 19h45m-45 19h45m-45 19h31" stroke="url(#silver)" stroke-width="7" stroke-linecap="round"/>
 </svg>
