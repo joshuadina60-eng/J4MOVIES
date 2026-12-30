@@ -350,16 +350,23 @@ export function validateCatalogEntry(value: unknown, allowedHosts: readonly stri
 
 /**
  * Primary-source manifest entries are operator-configured authorised files:
- * only HTTPS direct files on allowed hosts are accepted (no Blob or disk paths).
+ * either an HTTPS direct file on an allowed host, or a file bundled with the
+ * app under `public/media/` (addressed as `/media/<file>`). Blob records and
+ * admin-upload metadata belong to the secondary upload registry and are
+ * rejected here.
  */
 export function validatePrimaryEntry(value: unknown, allowedHosts: readonly string[]): CatalogSource | null {
   if (value && typeof value === 'object' && ('blob' in value || (value as Record<string, unknown>).src === undefined)) {
     return null
   }
   const entry = validateCatalogEntry(value, allowedHosts)
-  if (!entry) return null
-  if (entry.blob || entry.src.startsWith('/media/')) return null
-  if (!validateRemoteVideoUrl(entry.src, allowedHosts)) return null
+  if (!entry || entry.blob) return null
+  if (entry.src.startsWith('/media/')) {
+    const relative = safeMediaRelativePath(entry.src)
+    if (!relative || !isAllowedVideoExtension(extensionOf(relative))) return null
+  } else if (!validateRemoteVideoUrl(entry.src, allowedHosts)) {
+    return null
+  }
   const { meta: _meta, ...primary } = entry
   return primary
 }

@@ -525,7 +525,7 @@ export function AdminSourceList({ limits }: { limits?: AdminLimits }) {
         <p className="mt-2 text-xs text-muted-foreground">
           {primary.configured
             ? `${primary.count} primary source${primary.count === 1 ? '' : 's'} loaded${primary.remoteManifest ? ' from the remote manifest (J4_PRIMARY_SOURCES_URL)' : ' from the server manifest (content/primary-sources.json)'}.`
-            : 'No primary sources are configured yet. Add authorised direct files to J4_PRIMARY_SOURCES_URL or content/primary-sources.json (see content/primary-sources.example.json). Until then only administrator uploads are available.'}
+            : 'No primary sources are configured yet. Add authorised direct files (HTTPS on DOWNLOAD_ALLOWED_HOSTS, or bundled /media files under public/media) to J4_PRIMARY_SOURCES_URL or content/primary-sources.json (see content/primary-sources.example.json). Until then only administrator uploads are available.'}
         </p>
       </section>
 

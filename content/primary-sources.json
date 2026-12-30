@@ -1,1 +1,15 @@
-{}
+{
+  "697843": {
+    "title": "Extraction 2 (J4 test source - not the feature film)",
+    "year": 2023,
+    "rights": "Rights-cleared synthetic test clip produced in-house by J4 MOVIES to verify the playback and download pipeline. Contains no third-party film content. Replace with a licensed Extraction 2 file before public launch.",
+    "src": "/media/extraction-2-test-source.mp4",
+    "subtitles": [
+      {
+        "label": "English",
+        "lang": "en",
+        "src": "/media/extraction-2-test-source.en.vtt"
+      }
+    ]
+  }
+}

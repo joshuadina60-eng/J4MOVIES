@@ -1,11 +1,11 @@
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { allowedHosts, inputFor, mediaRoot } from '@/lib/catalog'
 import { downloadProcessingAvailable } from '@/lib/config'
 import { assessPlayability, extensionOf, validateRemoteVideoUrl } from '@/lib/media-rules'
-import { ProbeError, probeLocalFile } from '@/lib/probe'
+import { ProbeError, probeLocalFile, type MediaProbe } from '@/lib/probe'
 import { resolveSource } from '@/lib/sources'
 
 export const runtime = 'nodejs'
@@ -80,7 +80,44 @@ export async function GET(request: NextRequest) {
       const root = await realpath(mediaRoot()).catch(() => mediaRoot())
       const file = await realpath(inputFor(source.src))
       if (!file.startsWith(root + path.sep)) return fail('Invalid media path.', 400)
-      const probe = await probeLocalFile(file)
+      const info = await stat(file)
+      if (!info.isFile()) return fail('The authorised source file is missing on this server.', 422)
+
+      // Hosts without FFmpeg/FFprobe (serverless) cannot inspect or transcode
+      // the file, but the registered file itself can still be delivered.
+      const directFallback = () =>
+        NextResponse.json(
+          {
+            available: true,
+            direct: true,
+            directUrl,
+            title: source.title,
+            year: source.year,
+            metadata: {
+              container: extensionOf(file).slice(1).toUpperCase() || 'VIDEO',
+              size: info.size,
+              duration: null,
+              video: null,
+              audio: [],
+              subtitles: source.subtitles?.length ?? 0,
+            },
+            playable: null,
+            playableReason: null,
+            processing: directProcessing,
+          },
+          { headers: noStore },
+        )
+
+      if (!canProcess) return directFallback()
+
+      let probe: MediaProbe
+      try {
+        probe = await probeLocalFile(file)
+      } catch (error) {
+        if (error instanceof ProbeError && error.code === 'ffprobe-missing') return directFallback()
+        throw error
+      }
+
       const assessment = assessPlayability({
         container: probe.container,
         videoCodec: probe.video?.codec ?? null,
@@ -107,10 +144,8 @@ export async function GET(request: NextRequest) {
         { headers: noStore },
       )
     } catch (error) {
-      if (error instanceof ProbeError && error.code === 'ffprobe-missing') {
-        return fail('FFprobe is not available on this server.', 422)
-      }
-      return fail('The authorised source file is missing or FFprobe could not inspect it.', 422)
+      console.error('[J4] Download info failed:', error instanceof Error ? error.message : error)
+      return fail('The authorised source file is missing or could not be inspected.', 422)
     }
   }
 

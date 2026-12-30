@@ -48,6 +48,18 @@ type JobView = {
   size: number | null
 }
 
+/** FFprobe reports format lists such as "mov,mp4,m4a,3gp,3g2,mj2"; show the real container. */
+function containerLabel(container: string | undefined): string {
+  const parts = (container || '')
+    .toLowerCase()
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+  if (parts.length === 0) return 'Unknown'
+  const preferred = ['mp4', 'webm', 'mov', 'ogg', 'm4v', 'ogv'].find((name) => parts.includes(name))
+  return (preferred || parts[0]).toUpperCase()
+}
+
 function formatBytes(bytes: number | null | undefined): string {
   if (!bytes || bytes <= 0) return 'Unknown'
   if (bytes >= 1_073_741_824) return `${(bytes / 1_073_741_824).toFixed(2)} GB`
@@ -341,7 +353,7 @@ export function DownloadPanel({
               <div className="min-w-0">
                 Source
                 <strong className="block truncate text-foreground">
-                  {(info.metadata.container || 'Unknown').split(',')[0].toUpperCase()}
+                  {containerLabel(info.metadata.container)}
                 </strong>
               </div>
               <div className="min-w-0">

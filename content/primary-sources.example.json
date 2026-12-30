@@ -12,6 +12,19 @@
       }
     ]
   },
+  "550": {
+    "title": "Bundled test clip",
+    "year": 2023,
+    "rights": "Rights-cleared synthetic clip bundled under public/media (no third-party content).",
+    "src": "/media/extraction-2-test-source.mp4",
+    "subtitles": [
+      {
+        "label": "English",
+        "lang": "en",
+        "src": "/media/extraction-2-test-source.en.vtt"
+      }
+    ]
+  },
   "tv:1396:1:1": {
     "title": "Pilot",
     "year": 2008,

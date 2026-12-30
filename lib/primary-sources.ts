@@ -17,9 +17,11 @@ import {
  *   - `content/primary-sources.json` (or `J4_PRIMARY_SOURCES_PATH`).
  *
  * The manifest maps catalogue keys ("697843", "tv:1396:1:1") to an authorised
- * direct HTTPS video file on a host listed in DOWNLOAD_ALLOWED_HOSTS, with
- * optional subtitle tracks. Admin uploads are a separate, secondary registry
- * consulted only when this manifest has no entry for a title.
+ * video file — either a direct HTTPS file on a host listed in
+ * DOWNLOAD_ALLOWED_HOSTS or a file bundled under `public/media/`
+ * (`/media/<file>`) — with optional subtitle tracks. Admin uploads are a
+ * separate, secondary registry consulted only when this manifest has no entry
+ * for a title.
  */
 
 const LOCAL_TTL_MS = 30_000
