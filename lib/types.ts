@@ -2,6 +2,10 @@ export const COLLECTIONS = ['trending', 'popular', 'top_rated', 'now_playing', '
 
 export type Collection = (typeof COLLECTIONS)[number]
 
+export const TV_COLLECTIONS = ['trending', 'popular', 'top_rated', 'airing_today', 'on_the_air'] as const
+
+export type TvCollection = (typeof TV_COLLECTIONS)[number]
+
 export type MovieSummary = {
   id: number
   title: string
@@ -17,8 +21,27 @@ export type MovieSummary = {
   popularity: number
 }
 
+export type TvSummary = {
+  id: number
+  name: string
+  originalName: string
+  year: string | null
+  overview: string
+  posterUrl: string | null
+  backdropUrl: string | null
+  rating: number
+  voteCount: number
+  genreIds: number[]
+  popularity: number
+}
+
 export type Genre = {
   id: number
+  name: string
+}
+
+export type Country = {
+  code: string
   name: string
 }
 
@@ -47,7 +70,7 @@ export type PageMeta = {
 
 export type MovieListResponse = {
   data: MovieSummary[]
-  meta: PageMeta & { collection: Collection; genre: number | null }
+  meta: PageMeta & { collection: Collection; genre: number | null; country: string | null }
 }
 
 export type SearchResponse = {
@@ -55,12 +78,60 @@ export type SearchResponse = {
   meta: PageMeta & { query: string }
 }
 
+export type TvListResponse = {
+  data: TvSummary[]
+  meta: PageMeta & { collection: TvCollection; genre: number | null; country: string | null; query?: string }
+}
+
 export type MovieDetailResponse = {
   data: MovieDetail
 }
 
+export type TvSeason = {
+  id: number
+  name: string
+  seasonNumber: number
+  episodeCount: number
+  posterUrl: string | null
+}
+
+export type TvEpisode = {
+  id: number
+  name: string
+  episodeNumber: number
+  overview: string
+  stillUrl: string | null
+  runtime: number | null
+}
+
+export type TvDetail = {
+  id: number
+  name: string
+  overview: string
+  posterUrl: string | null
+  backdropUrl: string | null
+  year: string | null
+  firstAirDate: string | null
+  episodeRuntime: number | null
+  numberOfSeasons: number
+  numberOfEpisodes: number
+  cast: CastMember[]
+  rating: number
+  voteCount: number
+  genres: Genre[]
+  seasons: TvSeason[]
+}
+
 export type GenresResponse = {
   data: Genre[]
+}
+
+export type TvGenresResponse = {
+  data: Genre[]
+}
+
+export type CountriesResponse = {
+  data: Country[]
 }
 
 export type ApiErrorBody = {

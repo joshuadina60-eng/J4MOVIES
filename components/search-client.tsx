@@ -13,9 +13,9 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import type { SearchResponse } from '@/lib/types'
+import type { SearchResponse, TvListResponse } from '@/lib/types'
 
-const SUGGESTIONS = ['Dune', 'Parasite', 'Spirited Away', 'The Godfather']
+const SUGGESTIONS = ['The Big Bang Theory', 'Dune', 'Parasite', 'Spirited Away', 'The Godfather']
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
   const [debounced, setDebounced] = useState(value)
@@ -26,42 +26,56 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced
 }
 
-async function fetcher(url: string): Promise<SearchResponse> {
+async function fetcher<T>(url: string): Promise<T> {
   const response = await fetch(url)
   const body = await response.json()
   if (!response.ok) {
     throw new Error(body?.error?.message ?? 'Search failed')
   }
-  return body as SearchResponse
+  return body as T
 }
 
-export function SearchClient({ initialQuery }: { initialQuery: string }) {
+export function SearchClient({ initialQuery, initialType = 'all' }: { initialQuery: string; initialType?: 'all' | 'movie' | 'tv' }) {
   const [query, setQuery] = useState(initialQuery)
+  const [type, setType] = useState<'all' | 'movie' | 'tv'>(initialType)
   const term = useDebouncedValue(query.trim(), 350)
-  const searchKey = term ? `/api/search?q=${encodeURIComponent(term)}&page=1` : null
+  const [page, setPage] = useState(1)
+  useEffect(() => setPage(1), [term, type])
+  const searchKey = term ? `/api/search?q=${encodeURIComponent(term)}&type=${type}&page=${page}` : null
 
-  const { data, error, isLoading, isValidating, mutate } = useSWR<SearchResponse>(
-    searchKey,
+  const movieSearch = useSWR<SearchResponse>(
+    type !== 'tv' ? searchKey : null,
     fetcher,
     { keepPreviousData: true },
   )
+  const tvSearch = useSWR<TvListResponse>(
+    type === 'tv' ? searchKey : null,
+    fetcher,
+    { keepPreviousData: true },
+  )
+  const data = type === 'tv' ? tvSearch.data : movieSearch.data
+  const error = type === 'tv' ? tvSearch.error : movieSearch.error
+  const isLoading = type === 'tv' ? tvSearch.isLoading : movieSearch.isLoading
+  const isValidating = type === 'tv' ? tvSearch.isValidating : movieSearch.isValidating
+  const mutate = type === 'tv' ? tvSearch.mutate : movieSearch.mutate
 
   useEffect(() => {
-    const nextUrl = term ? `/search?q=${encodeURIComponent(term)}` : '/search'
+    const params = new URLSearchParams()
+    if (term) params.set('q', term)
+    if (type !== 'all') params.set('type', type)
+    const nextUrl = params.size ? `/search?${params}` : '/search'
     window.history.replaceState(null, '', nextUrl)
-  }, [term])
+  }, [term, type])
 
   const showBusy = Boolean(searchKey) && (isLoading || isValidating)
 
   return (
     <div className="flex flex-col gap-10">
-      <header className="flex flex-col gap-3">
-        <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">Search</p>
-        <h1 className="font-serif text-4xl font-bold text-balance sm:text-5xl">Find a film</h1>
-        <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-          Search the J4 MOVIES collection by title, then settle in for a classic.
-        </p>
-      </header>
+      <header className="panel px-6 pt-10 pb-6"><h1 className="font-serif text-3xl sm:text-4xl">Discover</h1></header>
+
+      <div className="flex gap-2" role="group" aria-label="Search type">
+        {(['all', 'movie', 'tv'] as const).map((option) => <Button key={option} type="button" variant={type === option ? 'secondary' : 'outline'} className="rounded-full px-5 capitalize" onClick={() => setType(option)}>{option === 'tv' ? 'Series & anime' : option === 'movie' ? 'Movies' : 'All Titles'}</Button>)}
+      </div>
 
       <form
         role="search"
@@ -69,7 +83,7 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
         className="relative w-full max-w-2xl"
       >
         <label htmlFor="film-search" className="sr-only">
-          Search films by title
+          Search titles by name
         </label>
         <SearchIcon
           aria-hidden="true"
@@ -80,9 +94,9 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by film title…"
+          placeholder={type === 'tv' ? 'Search series and anime…' : type === 'movie' ? 'Search movies…' : 'Search all movies and series…'}
           autoComplete="off"
-          className="h-13 w-full rounded-full border-input bg-card/60 pr-4 pl-12 text-base placeholder:text-muted-foreground/80 md:text-base"
+          className="h-13 w-full rounded-full border-input bg-white/5 pr-4 pl-12 text-base placeholder:text-muted-foreground/80 md:text-base"
         />
       </form>
 
@@ -92,25 +106,23 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
           : error
             ? 'The search request failed.'
             : data && !showBusy
-              ? `${data.meta.totalResults.toLocaleString()} ${
-                  data.meta.totalResults === 1 ? 'film' : 'films'
+              ? (data.meta as { closest?: boolean }).closest
+                ? `Closest matches for “${data.meta.query}”`
+                : `${data.meta.totalResults.toLocaleString()} ${
+                  data.meta.totalResults === 1 ? (type === 'tv' ? 'series' : type === 'movie' ? 'movie' : 'title') : (type === 'tv' ? 'series' : type === 'movie' ? 'movies' : 'titles')
                 } matched “${data.meta.query}”`
               : 'Searching…'}
       </p>
 
       {!searchKey ? (
-        <div className="flex flex-col items-start gap-4 rounded-2xl border border-dashed border-border p-6 sm:p-8">
-          <p className="max-w-md text-sm leading-relaxed text-muted-foreground">
-            Type a film title to search the catalog, or jump in with one of these:
-          </p>
+        <div className="flex flex-col items-start gap-4 panel p-6">
           <div className="flex flex-wrap gap-2">
             {SUGGESTIONS.map((suggestion) => (
               <Button
                 key={suggestion}
                 type="button"
-                size="sm"
                 variant="outline"
-                className="rounded-full px-3.5"
+                className="h-11 rounded-full px-5"
                 onClick={() => setQuery(suggestion)}
               >
                 {suggestion}
@@ -140,15 +152,20 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
             <EmptyMedia variant="icon">
               <SearchIcon />
             </EmptyMedia>
-            <EmptyTitle>No films matched “{data.meta.query}”</EmptyTitle>
+            <EmptyTitle>No {type === 'tv' ? 'series' : type === 'movie' ? 'movies' : 'titles'} matched “{data.meta.query}”</EmptyTitle>
             <EmptyDescription>
-              Try a shorter title, or check the spelling of the film name.
+              Try a shorter title, or switch between All Titles, Movies and Series & anime.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <>
           <MovieGrid movies={data.data} />
+          {data.meta.totalPages > 1 && <div className="flex items-center justify-between">
+            <Button variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
+            <span className="text-sm text-muted-foreground">Page {page} of {data.meta.totalPages}</span>
+            <Button variant="outline" disabled={page >= data.meta.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+          </div>}
         </>
       )}
     </div>

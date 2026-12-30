@@ -1,0 +1,165 @@
+# Test report
+
+## Build
+
+- `npm run build`: passed.
+- TypeScript and production routes compiled successfully.
+
+## Playback
+
+- Local movie playback returned the authorised original through the streaming route.
+- Byte-range playback returned HTTP 206 with the correct `Content-Range`.
+- Live embedded playback, subtitles, fullscreen, and server failover could not be verified in this environment.
+- Server transitions now show only a neutral loading spinner; the UI does not name or identify the source.
+
+## Browse filters
+
+- Added country-of-origin filtering, including Hollywood (United States), using two-letter country codes.
+- Genre and country filters are combined in catalogue queries; all genres are displayed.
+- Invalid three-letter country codes return HTTP 400.
+- Fetching live country/movie results requires the configured catalogue credential, which was not available in this environment.
+
+## Downloads
+
+- Protected admin upload registered a synthetic test video successfully.
+- Watermark job creation returned immediately (about 0.02 seconds) and processing ran in the background.
+- A watermarked download job completed with FFmpeg; output probed as a 5-second H.264/AAC MP4 at 640x360.
+- The rendered output frame visibly contained the J4 MOVIES watermark.
+- Direct unwatermarked file download returned HTTP 409.
+- A new production-server test generated an authorized local fixture, completed a watermark job, downloaded a valid MP4 with an attachment filename, and confirmed the raw-download route still returns HTTP 409.
+- On browsers without the File System Access API, the download page now shows a user-clickable save action after processing rather than relying on a delayed automatic download, which browsers may block.
+- Test files and catalogue entries were removed after verification.
+
+## Player and catalogue presentation
+
+- Browse rails use landscape artwork and retain the existing trending, popular, now-playing, and upcoming collections.
+- Removed the touch-sensitive overlays and unused custom controls from embedded playback so taps reach the cross-origin player directly.
+- Kept the functional brightness, contrast, timeline, volume, subtitle, and fullscreen controls for locally hosted video.
+- The external player's own controls, advertisements, and server labels belong to the cross-origin provider and cannot be removed or relabeled by this site.
+- Live embedded playback could not be verified because the provider and deployment host were unreachable from this environment.
+- Added TMDB TV discovery for trending, popular, and currently airing series, plus TV genre/country filters and Japanese animation discovery.
+- Search now supports both movies and TV titles; series cards link to the existing season/episode pages.
+- Invalid series country codes and missing TV search terms return HTTP 400. TV catalogue requests use the existing TMDB credential; live results could not be checked without `TMDB_READ_ACCESS_TOKEN`.
+
+## Visual
+
+- Desktop and 390px mobile home layouts rendered with no horizontal overflow; mobile navigation displays Admin.
+- The latest landscape-rail and player-control styling passed production compilation but was not captured in a new browser screenshot.
+- Movie catalogue rendering requires TMDB credentials.
+
+
+## 30 Dec 2026
+
+- Home page renders per request (fixes the opening card being frozen as the fallback at build time); Retry added.
+- New /browse page with paging and year filter; removed minimum-vote filters.
+- Search falls back to the other type and shorter queries; results are paged.
+- Watermarking: reproduced FFmpeg failure on a 641x361 file, fixed; audio re-encoded to AAC; subtitle tracks are no longer copied.
+- NOT run: dependency install, full type check, production build, live catalogue, deployment (no network).
+
+- Downloads now start by themselves after processing; Admin links removed from visitor screens (/admin still works). Not tested in a browser.
+
+
+## 30 Dec 2026 — continuation from uploaded ZIP
+
+### Changes made (not verified in a running site)
+
+- Reworked the site header/navigation to a compact black cinematic layout with Home, Movies, Series, New Releases and My List.
+- Added a device-local My List page and bookmark controls to movie/series cards.
+- Added a New Releases navigation anchor to the existing upcoming movie rail.
+- Added a separate Anime films discovery filter alongside Anime series; both use TMDB's documented discover endpoints with animation genre and Japanese origin filters.
+- Added official YouTube trailers (only when TMDB marks a result as official) and legal watch-provider links to movie detail pages using TMDB's documented videos and watch/providers endpoints; region is Nigeria (NG).
+- Added an admin-only direct-file URL registration path. It requires the bearer admin token, explicit rights confirmation, HTTPS, exact allow-listed hostname, a supported direct-video extension and a 2,048-character URL limit. The existing download worker fetches without following redirects and applies its configured byte limit and watermark pipeline. No stream scraping or protection bypass was added.
+- Existing upload API now also requires the explicit rights-confirmation flag from the admin form.
+- Added the `typecheck` package script.
+
+### Validation results
+
+- ZIP structure and the existing project files were inspected before editing.
+- `corepack pnpm install --frozen-lockfile`: NOT RUN TO COMPLETION; Corepack could not reach `registry.npmjs.org` (DNS/network unavailable).
+- `npm run typecheck`: BLOCKED; dependencies and type declarations are not installed, so TypeScript reports missing React/Next/Node modules and cascading type errors. This is not a successful type check.
+- `npm run build`: BLOCKED; the `next` executable is unavailable because dependencies could not be installed.
+- Browser testing, desktop/mobile screenshots, live TMDB requests, FFmpeg execution, Render disk checks, Render deployment and live-site verification: NOT RUN.
+- No claim is made that the new or existing flows work in a running deployment.
+
+### Remaining work
+
+- Re-run dependency installation, typecheck and production build in an environment with registry access.
+- Test the admin upload and direct-link flows against the configured host allow-list and byte limit, then verify watermark output and browser download on Render.
+- Add equivalent official trailer/legal availability presentation to TV episode/series detail pages.
+- Verify the reference layout and no-overflow behavior at desktop, tablet and mobile breakpoints with real screenshots.
+- Review the external player licensing and replace it only with a properly licensed playback source; test seasons/episodes and filters against live credentials.
+- Check Render persistent disk usage/free space and confirm FFmpeg/FFprobe availability.
+- Deploy only after the owner approves. No GitHub push or deployment was performed.
+
+## 30 Dec 2026 — player-connected Smart Download Engine
+
+### Implementation inspected
+
+- Player: `components/movie-player.tsx`. It requests `/api/player/[id]`; local direct-file playback uses the native HTML5 `<video>` element when the returned URL has a recognised direct-video extension. Otherwise it embeds the configured `https://bingeapi.st/embed/...` URL in a cross-origin iframe. No HLS.js integration or M3U8 handling was found.
+- Movie source mapping: numeric movie ID in `content/catalog.json`. Existing source resolver permits local `/media/` files or HTTPS direct video files on `DOWNLOAD_ALLOWED_HOSTS`, and requires non-empty rights notes.
+- Episode mapping added: `tv:<series-id>:<season>:<episode>` keys. This avoids collision with numeric movie IDs. The current player embed provider remains an external playback provider; it is not used as a download source.
+- FFmpeg and FFprobe executables were present in the development container (`/usr/bin/ffmpeg`, `/usr/bin/ffprobe`).
+
+### Changes
+
+- Added player-connected Smart Download panel and server-side availability/metadata endpoint.
+- Added movie/episode-specific source lookup on the server; no browser-provided source URL is accepted.
+- Added local-file FFprobe metadata reporting (duration, format, size, video stream, audio streams, subtitle streams when present).
+- Added optional stream-copy/remux mode (`J4_DOWNLOAD_WATERMARK=0`); watermarking remains enabled by default.
+- Added FFprobe output verification before a job is marked ready.
+- Documented the episode catalogue key format and limitations.
+
+### Validation and limitations
+
+- Source inspection completed from the supplied ZIP.
+- `ffmpeg` and `ffprobe` executable presence checked.
+- NOT run: dependency install, TypeScript check, Next.js production build, live browser/player test, authenticated admin source registration, full authorised MP4 download job, HLS test, remote source test, TV episode download test. The ZIP's `content/catalog.json` is empty, so no real authorised movie or episode fixture is available.
+- No HLS/M3U8 download support is claimed. The player uses a third-party iframe for non-direct sources; the application cannot establish that provider's underlying stream rights or access its internal media URL. Such playback remains unavailable for Smart Download unless an administrator separately registers an authorised direct file.
+- TV episode mapping is supported by the server resolver and player panel. The admin upload UI has since been extended to register an episode key using series ID, season and episode. This UI/API path has not yet been exercised against a running Next.js server.
+
+
+## 30 Dec 2026 — completion pass
+
+### Implemented in this pass
+
+- `/search` now defaults to **All Titles** and queries TMDB movie and TV search endpoints in parallel. It merges the result sets, sorts by popularity then rating, and de-duplicates within each media type. Movies and Series & anime remain separate filters. The result card routes each media type to its own detail page.
+- TV source registration is now available in the admin upload form. It requires a series ID plus season and episode, and stores entries under `tv:<seriesId>:<season>:<episode>`. Movie IDs remain numeric, so the namespaces do not overlap.
+- The player API resolves an authorised TV episode source before falling back to the external iframe provider. Local episode playback uses the episode-aware media route. Download checks and jobs already use the same explicit episode tuple.
+- TV detail metadata now includes season count, episode count, episode runtime and top cast when TMDB provides them.
+- Local media paths used by download inspection and processing are resolved through `realpath` and checked against the configured media directory to reject symlink/path escapes.
+- README and changed-file documentation updated.
+
+### Validation performed for this pass
+
+- Source tree and relevant player, search, catalogue, admin and download routes inspected.
+- `corepack pnpm install --frozen-lockfile`: blocked because the package registry could not be reached (`EAI_AGAIN registry.npmjs.org`).
+- `npm run typecheck`: not runnable to completion because project dependencies and framework type declarations are absent.
+- `npm run build`: not runnable because `next` is unavailable without installed dependencies.
+- Live TMDB search including “The Big Bang Theory”, movie/TV detail requests, browser interaction, authenticated TV upload and TV download were not run because dependencies, TMDB credentials, server and authorised source files are not available here.
+- HLS/M3U8 is not supported by the Smart Download Engine and is not represented as supported. No protected stream extraction or DRM bypass is performed.
+
+### Deployment-stage requirements
+
+- Install dependencies in a network-enabled environment, then run `npm run typecheck` and `npm run build`.
+- Configure TMDB credentials and verify “The Big Bang Theory” live in All Titles.
+- Configure `J4_ADMIN_UPLOAD_TOKEN`, persistent `J4_MEDIA_DIR`, `J4_CATALOG_PATH`, `DOWNLOAD_ALLOWED_HOSTS` where remote files are used, and verify FFmpeg/FFprobe are installed on the host.
+- Register rights-cleared sample movie and episode files, then test direct playback, availability, processing, download, retries and cleanup on the actual deployment host.
+
+
+### Additional executable checks (completion pass)
+
+- Generated a 3-second 640x360 H.264/AAC MP4 fixture with FFmpeg: passed.
+- Remuxed the fixture using `-map 0:v? -map 0:a? -c copy -movflags +faststart`: passed.
+- Probed the remuxed output with FFprobe: passed; observed MP4 container, 3.000-second duration, H.264 640x360 video, AAC audio, and non-zero file size (296,714 bytes).
+- Ran TypeScript transpilation/syntax diagnostics on 13 modified TS/TSX files using the globally installed TypeScript compiler: passed with no syntax diagnostics. This is not a full project type check.
+- Re-ran `npm run typecheck`: blocked by missing installed React/Next/Node dependencies and type declarations.
+- Ran `npm run build`: blocked because the `next` executable is unavailable (`next: not found`).
+
+## Additional verification pass (2026-12-30)
+
+- Generated a synthetic MP4 test fixture with FFmpeg.
+- Ran the project's watermark/transcode argument pattern against that fixture.
+- Inspected the prepared output with FFprobe; output contained H.264 video and AAC audio and a positive duration.
+- Updated the download UI to show an explicit Save file link after the server reports a ready job, avoiding reliance on a browser-blockable automatic download click.
+- Added `/api/health` checks for TMDB/admin configuration, media-directory write access, FFmpeg and FFprobe; configured the Render health check to use it.
+- A full Next.js typecheck/build and a real catalogue movie/episode download were not verified in this pass because the package manager could not be fetched from the npm registry and no authorised real movie source was configured.

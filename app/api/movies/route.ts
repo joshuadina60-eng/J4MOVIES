@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic'
 const querySchema = z.object({
   collection: z.enum(COLLECTIONS).default('trending'),
   genre: z.coerce.number().int().positive().optional(),
+  country: z.string().regex(/^[A-Z]{2}$/).optional(),
   page: z.coerce.number().int().min(1).max(500).default(1),
 })
 

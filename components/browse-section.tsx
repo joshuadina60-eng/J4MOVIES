@@ -2,157 +2,74 @@
 
 import { useState } from 'react'
 import useSWR from 'swr'
-import { ClapperboardIcon, RotateCwIcon } from 'lucide-react'
-import { MovieGrid, MovieGridSkeleton } from '@/components/movie-grid'
+import { RotateCwIcon } from 'lucide-react'
+import { MovieCard } from '@/components/movie-card'
 import { Button } from '@/components/ui/button'
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@/components/ui/empty'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import type { Collection, GenresResponse, MovieListResponse } from '@/lib/types'
-
-const COLLECTION_TABS: { value: Collection; label: string }[] = [
-  { value: 'trending', label: 'Trending' },
-  { value: 'popular', label: 'Popular' },
-  { value: 'top_rated', label: 'Top rated' },
-  { value: 'now_playing', label: 'In theatres' },
-  { value: 'upcoming', label: 'Upcoming' },
-]
-
-const VISIBLE_GENRE_COUNT = 10
+import type { CountriesResponse, GenresResponse, MovieListResponse } from '@/lib/types'
 
 async function fetcher<T>(url: string): Promise<T> {
   const response = await fetch(url)
   const body = await response.json()
-  if (!response.ok) {
-    throw new Error(body?.error?.message ?? 'Request failed')
-  }
+  if (!response.ok) throw new Error(body?.error?.message ?? 'Request failed')
   return body as T
 }
 
-function buildListUrl(collection: Collection, genre: number | null) {
+function listUrl(collection: string, genre: number | null, country: string | null) {
   const params = new URLSearchParams({ collection, page: '1' })
   if (genre) params.set('genre', String(genre))
+  if (country) params.set('country', country)
   return `/api/movies?${params.toString()}`
 }
 
-function GenreChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean
-  onClick: () => void
-  children: React.ReactNode
-}) {
+function MovieRail({ title, data, loading, error, onRetry, id }: { title: string; id?: string; data?: MovieListResponse; loading: boolean; error?: Error; onRetry: () => void }) {
   return (
-    <Button
-      type="button"
-      size="sm"
-      variant={active ? 'default' : 'outline'}
-      aria-pressed={active}
-      onClick={onClick}
-      className="flex-none rounded-full px-3.5"
-    >
-      {children}
-    </Button>
+    <section id={id} className="mb-10 scroll-mt-28">
+      <div className="mb-4 flex items-center justify-between"><h2 className="flex items-center gap-2 text-xl font-bold sm:text-2xl"><span className="h-6 w-1 rounded-full bg-primary" />{title}</h2><div className="flex gap-2">{[-1, 1].map((d) => <button key={d} aria-label={`Scroll ${title} ${d < 0 ? 'left' : 'right'}`} className="flex size-9 items-center justify-center rounded-full border border-white/30 text-xl hover:bg-white/15" onClick={(e) => { const r = e.currentTarget.closest('section')?.querySelector('[data-rail]'); r?.scrollBy({ left: d * r.clientWidth * 0.8, behavior: 'smooth' }) }}>{d < 0 ? '‹' : '›'}</button>)}</div></div>
+      {error ? <div className="flex min-h-14 items-center justify-between rounded-lg border border-white/10 bg-white/[0.03] px-4 text-sm text-white/65"><span>Titles are temporarily unavailable.</span><Button variant="outline" size="sm" onClick={onRetry}><RotateCwIcon data-icon="inline-start"/> Retry</Button></div> : loading || !data ? <div className="flex gap-4 overflow-hidden">{Array.from({length:7},(_,i)=><div key={i} className="aspect-[4/3] min-w-36 animate-pulse rounded-lg bg-muted sm:min-w-44" />)}</div> : data.data.length ? <div data-rail className="grid grid-flow-col auto-cols-[minmax(145px,1fr)] gap-3 overflow-x-auto px-1 pb-4 sm:auto-cols-[minmax(175px,1fr)] sm:gap-4">{data.data.slice(0,14).map((movie,index)=><MovieCard key={movie.id} movie={movie} priority={index<4} landscape/>)}</div> : <p className="py-8 text-sm text-muted-foreground">No titles found.</p>}
+    </section>
   )
 }
 
 export function BrowseSection() {
-  const [collection, setCollection] = useState<Collection>('trending')
   const [genre, setGenre] = useState<number | null>(null)
-
-  const listKey = buildListUrl(collection, genre)
+  const [country, setCountry] = useState<string | null>(null)
   const { data: genreData } = useSWR<GenresResponse>('/api/genres', fetcher)
-  const { data, error, isLoading, mutate } = useSWR<MovieListResponse>(listKey, fetcher)
-
-  const genres = genreData?.data.slice(0, VISIBLE_GENRE_COUNT) ?? []
-  const activeGenreName = genreData?.data.find((item) => item.id === genre)?.name ?? null
+  const { data: countryData } = useSWR<CountriesResponse>('/api/countries', fetcher)
+  const trending = useSWR<MovieListResponse>(listUrl('trending', genre, country), fetcher)
+  const popular = useSWR<MovieListResponse>(listUrl('popular', genre, country), fetcher)
+  const latest = useSWR<MovieListResponse>(listUrl('now_playing', genre, country), fetcher)
+  const upcoming = useSWR<MovieListResponse>(listUrl('upcoming', genre, country), fetcher)
+  const genres = genreData?.data ?? []
+  const countries = countryData?.data.filter(item => item.code !== 'US') ?? []
 
   return (
-    <section
-      id="browse"
-      className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-16 sm:px-8 md:py-20"
-    >
-      <div className="flex flex-col gap-2 pb-8">
-        <p className="text-xs font-medium tracking-[0.2em] text-primary uppercase">The catalog</p>
-        <h2 className="font-serif text-4xl font-bold sm:text-5xl">Now showing</h2>
-        <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-          Discover a new favorite from the latest releases, timeless audience picks, and celebrated
-          classics.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-4 pb-10">
-        <Tabs value={collection} onValueChange={(value) => setCollection(value as Collection)}>
-          <TabsList variant="line" className="w-full justify-start overflow-x-auto">
-            {COLLECTION_TABS.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value} className="flex-none px-3">
-                {tab.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div
-          role="group"
-          aria-label="Filter by genre"
-          className="flex gap-2 overflow-x-auto pb-1"
-        >
-          <GenreChip active={genre === null} onClick={() => setGenre(null)}>
-            All genres
-          </GenreChip>
-          {genres.map((item) => (
-            <GenreChip
-              key={item.id}
-              active={genre === item.id}
-              onClick={() => setGenre(genre === item.id ? null : item.id)}
+    <section id="browse" className="mx-auto w-full max-w-[1600px] scroll-mt-20 px-4 py-3 sm:px-7 sm:py-5">
+      <div className="mb-7 flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.025] px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="font-bold">Find by genre</h2>
+          <label className="flex items-center gap-3 text-sm text-white/70">
+            Country
+            <select
+              aria-label="Filter movies by country"
+              value={country ?? ''}
+              onChange={event => setCountry(event.target.value || null)}
+              className="h-10 min-w-56 rounded-full border border-white/25 bg-[#111] px-4 text-white outline-none focus:border-white/70"
             >
-              {item.name}
-            </GenreChip>
-          ))}
+              <option value="">All countries</option>
+              <option value="US">Hollywood (United States)</option>
+              {countries.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by genre">
+          <Button size="sm" variant={genre === null ? 'secondary' : 'outline'} className="h-10 flex-none rounded-full px-5" onClick={() => setGenre(null)}>All genres</Button>
+          {genres.map((item)=><Button key={item.id} size="sm" variant={genre === item.id ? 'secondary' : 'outline'} className="h-10 flex-none rounded-full px-5" onClick={() => setGenre(genre === item.id ? null : item.id)}>{item.name}</Button>)}
         </div>
       </div>
-
-      {error ? (
-        <Empty className="border border-dashed border-border py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClapperboardIcon />
-            </EmptyMedia>
-            <EmptyTitle>Couldn&apos;t load the catalog</EmptyTitle>
-            <EmptyDescription>{error.message}</EmptyDescription>
-          </EmptyHeader>
-          <Button variant="outline" size="sm" onClick={() => mutate()}>
-            <RotateCwIcon data-icon="inline-start" />
-            Try again
-          </Button>
-        </Empty>
-      ) : isLoading || !data ? (
-        <MovieGridSkeleton />
-      ) : data.data.length === 0 ? (
-        <Empty className="border border-dashed border-border py-16">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ClapperboardIcon />
-            </EmptyMedia>
-            <EmptyTitle>Nothing screening in this selection</EmptyTitle>
-            <EmptyDescription>Try another genre or collection.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <>
-          <MovieGrid movies={data.data} />
-          <p className="pt-8 text-xs tracking-wide text-muted-foreground">
-            Showing {data.data.length} of {data.meta.totalResults.toLocaleString()} films
-            {activeGenreName ? ` in ${activeGenreName}` : ''}
-          </p>
-        </>
-      )}
+      <MovieRail title="Trending" data={trending.data} loading={trending.isLoading} error={trending.error} onRetry={() => void trending.mutate()} />
+      <MovieRail title="Popular" data={popular.data} loading={popular.isLoading} error={popular.error} onRetry={() => void popular.mutate()} />
+      <MovieRail title="Now Playing" data={latest.data} loading={latest.isLoading} error={latest.error} onRetry={() => void latest.mutate()} />
+      <MovieRail id="new-releases" title="New Releases" data={upcoming.data} loading={upcoming.isLoading} error={upcoming.error} onRetry={() => void upcoming.mutate()} />
     </section>
   )
 }

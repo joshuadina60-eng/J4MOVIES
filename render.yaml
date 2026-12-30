@@ -1,11 +1,23 @@
 services:
   - type: web
     name: j4movies
-    runtime: node
-    plan: free
-    buildCommand: pnpm install --frozen-lockfile && pnpm build
-    startCommand: pnpm start
-    healthCheckPath: /
+    runtime: docker
+    plan: standard
+    healthCheckPath: /api/health
+    disk:
+      name: j4movies-media
+      mountPath: /app/public/media
+      sizeGB: 1
     envVars:
       - key: TMDB_READ_ACCESS_TOKEN
         sync: false
+      - key: J4_ADMIN_UPLOAD_TOKEN
+        sync: false
+      - key: DOWNLOAD_ALLOWED_HOSTS
+        sync: false
+      - key: J4_CATALOG_PATH
+        value: /app/public/media/catalog.json
+      - key: J4_MEDIA_DIR
+        value: /app/public/media
+      - key: J4_MAX_UPLOAD_BYTES
+        value: "800000000"

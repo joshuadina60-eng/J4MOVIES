@@ -1,14 +1,14 @@
 import { MovieCard } from '@/components/movie-card'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { MovieSummary } from '@/lib/types'
+import type { MovieSummary, TvSummary } from '@/lib/types'
 
-const GRID_CLASSES = 'grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-5'
+const GRID_CLASSES = 'grid grid-cols-2 gap-x-3 gap-y-7 sm:grid-cols-4 sm:gap-x-5 lg:grid-cols-6 xl:grid-cols-7'
 
-export function MovieGrid({ movies }: { movies: MovieSummary[] }) {
+export function MovieGrid({ movies }: { movies: (MovieSummary | TvSummary)[] }) {
   return (
     <div className={GRID_CLASSES}>
       {movies.map((movie, index) => (
-        <MovieCard key={movie.id} movie={movie} priority={index < 5} />
+        <MovieCard key={`${'name' in movie ? 'tv' : 'movie'}-${movie.id}`} movie={movie} priority={index < 5} />
       ))}
     </div>
   )

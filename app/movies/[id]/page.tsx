@@ -2,13 +2,13 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeftIcon, ClockIcon, StarIcon } from 'lucide-react'
+import { ArrowLeftIcon, ClockIcon, StarIcon, DownloadIcon } from 'lucide-react'
 import { MovieGrid } from '@/components/movie-grid'
 import { MoviePlayer } from '@/components/movie-player'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
 import { formatRuntime } from '@/lib/format'
-import { getMovieDetail, TmdbError } from '@/lib/tmdb'
+import { getMovieDetail, getMovieExtras, TmdbError } from '@/lib/tmdb'
 import type { MovieDetail } from '@/lib/types'
 
 type MoviePageProps = {
@@ -52,10 +52,12 @@ export default async function MoviePage({ params }: MoviePageProps) {
   }
 
   const runtime = formatRuntime(movie.runtime)
+  let extras = { trailerUrl: null as string | null, watchLink: null as string | null, watchProviders: [] as string[] }
+  try { extras = await getMovieExtras(movie.id, 'NG') } catch { /* Metadata extras are optional; the title page remains available. */ }
 
   return (
     <div>
-      <section className="relative isolate overflow-hidden">
+      <section className="relative isolate mx-4 mt-4 max-w-7xl overflow-hidden rounded-3xl border border-border sm:mx-8 xl:mx-auto">
         {movie.backdropUrl && (
           <Image
             src={movie.backdropUrl}
@@ -63,7 +65,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
             fill
             priority
             sizes="100vw"
-            className="-z-20 object-cover object-center opacity-50"
+            className="-z-20 object-cover object-center opacity-70"
           />
         )}
         <div
@@ -100,7 +102,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
-                <h1 className="font-serif text-4xl leading-[1.02] font-bold text-balance sm:text-5xl md:text-6xl">
+                <h1 className="font-serif text-3xl leading-tight text-balance sm:text-4xl md:text-5xl">
                   {movie.title}
                 </h1>
                 {movie.tagline && (
@@ -135,7 +137,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
                     <Badge
                       key={genre.id}
                       variant="outline"
-                      className="h-6 px-2.5 text-muted-foreground"
+                      className="h-9 bg-black/30 px-4"
                     >
                       {genre.name}
                     </Badge>
@@ -154,6 +156,12 @@ export default async function MoviePage({ params }: MoviePageProps) {
                   Directed by <span className="text-foreground">{movie.director}</span>
                 </p>
               )}
+
+              <div className="pt-2">
+                <Link href={`/downloads?movie=${movie.id}`} className="pill pill-solid">
+                  <DownloadIcon aria-hidden="true" className="size-4" /> Download
+                </Link>
+              </div>
             </div>
           </div>
         </div>
@@ -161,10 +169,15 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
       <MoviePlayer movieId={movie.id} movieTitle={movie.title} />
 
+      {(extras.trailerUrl || extras.watchLink) && <section className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-8 sm:px-8 md:grid-cols-2">
+        {extras.trailerUrl && <div><h2 className="mb-3 text-lg font-bold">Official trailer</h2><div className="aspect-video overflow-hidden rounded-xl border border-white/10 bg-black"><iframe src={extras.trailerUrl} title={`${movie.title} official trailer`} className="size-full" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div></div>}
+        {extras.watchLink && <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5"><h2 className="text-lg font-bold">Where to watch legally</h2><p className="mt-2 text-sm text-white/60">Availability information for Nigeria, supplied by TMDB. Check the provider for current terms and availability.</p>{extras.watchProviders.length > 0 && <p className="mt-3 text-sm">{extras.watchProviders.join(' · ')}</p>}<a href={extras.watchLink} target="_blank" rel="noreferrer" className="pill pill-solid mt-5">View legal options</a><p className="mt-3 text-xs text-white/40">Availability data: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>}
+      </section>}
+
       {movie.cast.length > 0 && (
         <section className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8">
-          <h2 className="pb-5 font-serif text-2xl font-semibold">Cast</h2>
-          <ul className="flex gap-5 overflow-x-auto pb-2">
+          <h2 className="pb-5 font-serif text-lg">Cast</h2>
+          <ul className="panel flex gap-5 overflow-x-auto p-5">
             {movie.cast.map((member) => (
               <li
                 key={member.id}
@@ -203,7 +216,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
       {movie.similar.length > 0 && (
         <section className="mx-auto w-full max-w-6xl px-5 pb-20 sm:px-8">
           <Separator className="mb-10" />
-          <h2 className="pb-6 font-serif text-2xl font-semibold">If you liked this</h2>
+          <h2 className="pb-6 font-serif text-lg">If you liked this</h2>
           <MovieGrid movies={movie.similar} />
         </section>
       )}
