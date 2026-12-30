@@ -247,6 +247,7 @@
 - No source: `/downloads?movie=550` (before cleanup: after removal) → "Download unavailable", "Not available" button disabled, no console errors.
 - Invalid id: `/downloads?movie=abc` → "No title selected" message, no crash.
 - Test entries and uploaded files removed afterwards: `content/catalog.json` is `{}` and `public/media` contains only `.gitkeep`.
+- Browser recording of the one-tap flow: `one-tap-flow-edited.mp4` (movie page → Download → scan → download started, file saved automatically as `The Matrix (1999) (3).mp4`).
 - `pnpm typecheck`: clean. `pnpm test`: 22/22 passing. `pnpm build` (Next.js 16.4.6, Turbopack): compiled successfully, TypeScript finished clean, `/downloads` and all API routes built.
 
 ### Not done (deliberately)
