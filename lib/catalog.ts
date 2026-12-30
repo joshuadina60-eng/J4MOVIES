@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
+  deleteBlobFile,
+  listMediaBlobSizes,
+  readBlobCatalogText,
+  writeBlobCatalogText,
+} from '@/lib/blob-media'
+import { useBlobStorage } from '@/lib/config'
+import {
   catalogKeyFor,
   isValidCatalogKey,
   parseAllowedHosts,
@@ -14,9 +21,10 @@ export type { CatalogSource } from '@/lib/media-rules'
 
 /**
  * Server-side media source registry. Only explicitly rights-cleared direct
- * video files can be registered here, either as `/media/<file>` stored on this
- * server or as an HTTPS file on a host listed in DOWNLOAD_ALLOWED_HOSTS.
- * Storage is a JSON file so no database is required for a single-node deploy.
+ * video files can be registered here: files stored in the public Vercel Blob
+ * store, `/media/<file>` on a Node server's disk, or an HTTPS file on a host
+ * listed in DOWNLOAD_ALLOWED_HOSTS. The registry is a JSON object kept in Blob
+ * storage when available, otherwise a JSON file for a single-node deploy.
  */
 
 export function mediaRoot(): string {
@@ -31,14 +39,19 @@ export function allowedHosts(): string[] {
   return parseAllowedHosts(process.env.DOWNLOAD_ALLOWED_HOSTS)
 }
 
-export async function readCatalog(): Promise<Record<string, CatalogSource>> {
-  let raw: string
+async function readCatalogText(): Promise<string | null> {
+  if (useBlobStorage()) return readBlobCatalogText()
   try {
-    raw = await readFile(catalogPath(), 'utf8')
+    return await readFile(catalogPath(), 'utf8')
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw error
   }
+}
+
+export async function readCatalog(): Promise<Record<string, CatalogSource>> {
+  const raw = await readCatalogText()
+  if (raw === null) return {}
   const parsed = JSON.parse(raw) as unknown
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Catalog file is not a JSON object.')
@@ -54,11 +67,16 @@ export async function readCatalog(): Promise<Record<string, CatalogSource>> {
 }
 
 async function writeCatalog(catalog: Record<string, CatalogSource>): Promise<void> {
+  const text = `${JSON.stringify(catalog, null, 2)}\n`
+  if (useBlobStorage()) {
+    await writeBlobCatalogText(text)
+    return
+  }
   const target = catalogPath()
   await mkdir(path.dirname(target), { recursive: true })
   const temporary = `${target}.${randomUUID()}.tmp`
   try {
-    await writeFile(temporary, `${JSON.stringify(catalog, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+    await writeFile(temporary, text, { encoding: 'utf8', mode: 0o600 })
     await rename(temporary, target)
   } catch (error) {
     await rm(temporary, { force: true }).catch(() => {})
@@ -118,6 +136,18 @@ async function deleteLocalMedia(src: string): Promise<boolean> {
   }
 }
 
+async function deleteStoredFile(source: CatalogSource): Promise<boolean> {
+  if (source.blob) return deleteBlobFile(source.blob.pathname)
+  return deleteLocalMedia(source.src)
+}
+
+/** True when another catalog entry still points at the same stored file. */
+function isFileShared(catalog: Record<string, CatalogSource>, source: CatalogSource): boolean {
+  return Object.values(catalog).some((entry) =>
+    source.blob ? entry.blob?.pathname === source.blob.pathname : entry.src === source.src,
+  )
+}
+
 export async function upsertSource(key: string, source: CatalogSource): Promise<void> {
   if (!isValidCatalogKey(key)) throw new Error('Invalid catalog key')
   await withCatalogLock(async () => {
@@ -126,7 +156,9 @@ export async function upsertSource(key: string, source: CatalogSource): Promise<
     catalog[key] = source
     await writeCatalog(catalog)
     // Replacing an uploaded source with a different file leaves the old file orphaned otherwise.
-    if (previous && previous.src !== source.src) await deleteLocalMedia(previous.src)
+    if (previous && previous.src !== source.src && !isFileShared(catalog, previous)) {
+      await deleteStoredFile(previous)
+    }
   })
 }
 
@@ -138,7 +170,7 @@ export async function removeSource(key: string): Promise<{ removed: boolean; fil
     if (!existing) return { removed: false, fileDeleted: false }
     delete catalog[key]
     await writeCatalog(catalog)
-    const fileDeleted = await deleteLocalMedia(existing.src)
+    const fileDeleted = isFileShared(catalog, existing) ? false : await deleteStoredFile(existing)
     return { removed: true, fileDeleted }
   })
 }
@@ -149,7 +181,7 @@ export type AdminSourceSummary = {
   year: number
   rights: string
   src: string
-  kind: 'local' | 'remote'
+  kind: 'local' | 'blob' | 'remote'
   file: string | null
   bytes: number | null
   exists: boolean
@@ -158,6 +190,9 @@ export type AdminSourceSummary = {
 
 export async function listSources(): Promise<AdminSourceSummary[]> {
   const catalog = await readCatalog()
+  const blobSizes = useBlobStorage()
+    ? await listMediaBlobSizes().catch(() => null)
+    : null
   const entries = await Promise.all(
     Object.entries(catalog).map(async ([key, source]): Promise<AdminSourceSummary> => {
       const base = {
@@ -167,6 +202,17 @@ export async function listSources(): Promise<AdminSourceSummary[]> {
         rights: source.rights,
         src: source.src,
         subtitles: source.subtitles?.length ?? 0,
+      }
+      if (source.blob) {
+        const listed = blobSizes ? blobSizes.get(source.blob.pathname) : undefined
+        return {
+          ...base,
+          kind: 'blob',
+          file: source.blob.pathname,
+          bytes: listed ?? source.blob.bytes ?? null,
+          // Without a listing (storage unreachable) trust the catalog record rather than flag a false alarm.
+          exists: blobSizes ? listed !== undefined : true,
+        }
       }
       if (!source.src.startsWith('/media/')) {
         let host = ''

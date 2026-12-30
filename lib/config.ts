@@ -11,12 +11,41 @@ export function isServerless(): boolean {
   return process.env.VERCEL === '1' || Boolean(process.env.AWS_LAMBDA_FUNCTION_NAME)
 }
 
+export function blobStorageConfigured(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim())
+}
+
+/**
+ * Where uploaded media and the source catalog live. Vercel Blob is used when a
+ * read-write token is present (Vercel and any host with the integration), so
+ * J4_MEDIA_STORAGE=local can force disk storage on a Node host.
+ */
+export function mediaBackend(): 'blob' | 'local' {
+  const override = (process.env.J4_MEDIA_STORAGE || '').trim().toLowerCase()
+  if (override === 'blob') return 'blob'
+  if (override === 'local') return 'local'
+  return blobStorageConfigured() ? 'blob' : 'local'
+}
+
+export function useBlobStorage(): boolean {
+  return mediaBackend() === 'blob'
+}
+
 export const MEDIA_MANAGEMENT_UNAVAILABLE =
-  'Media uploads, source registration and FFmpeg downloads need a persistent Node server with disk access. ' +
+  'Media uploads, source registration and removal are not available on this deployment. ' +
+  'Connect Vercel Blob (BLOB_READ_WRITE_TOKEN) to store media on serverless hosts, or deploy to a Node server ' +
+  'with disk access such as Render or Docker (see DEPLOYMENT.md).'
+
+export const DOWNLOAD_PROCESSING_UNAVAILABLE =
+  'Preparing watermarked MP4 downloads needs FFmpeg on a persistent Node server. ' +
   'Deploy the app to a Node host such as Render or Docker (see DEPLOYMENT.md).'
 
-/** Catalogue-only deployments (Vercel) still serve the TMDB catalogue and library playback of existing entries. */
+/** Vercel Blob storage or a Node disk can hold media; FFmpeg downloads additionally need the Node binary. */
 export function mediaManagementAvailable(): boolean {
+  return useBlobStorage() || !isServerless()
+}
+
+export function downloadProcessingAvailable(): boolean {
   return !isServerless()
 }
 

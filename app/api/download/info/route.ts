@@ -3,6 +3,7 @@ import path from 'node:path'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { allowedHosts, getSource, inputFor, mediaRoot } from '@/lib/catalog'
+import { downloadProcessingAvailable } from '@/lib/config'
 import { assessPlayability, extensionOf, validateRemoteVideoUrl } from '@/lib/media-rules'
 import { ProbeError, probeLocalFile } from '@/lib/probe'
 
@@ -28,6 +29,35 @@ export async function GET(request: NextRequest) {
   const source = await getSource(id, type, season, episode)
   if (!source) {
     return fail('No authorised downloadable file is configured for this title or episode.', 404)
+  }
+
+  if (source.blob) {
+    if (!downloadProcessingAvailable()) {
+      return fail(
+        'Watermarked downloads are prepared with FFmpeg on a Node server. On this deployment the title streams directly from Blob storage in the player.',
+        409,
+      )
+    }
+    return NextResponse.json(
+      {
+        available: true,
+        title: source.title,
+        year: source.year,
+        metadata: {
+          container: extensionOf(source.blob.url).slice(1).toUpperCase() || 'VIDEO',
+          size: source.blob.bytes ?? null,
+          duration: null,
+          video: null,
+          audio: [],
+          subtitles: source.subtitles?.length ?? 0,
+          remote: true,
+        },
+        playable: null,
+        playableReason: null,
+        processing: 'FFmpeg downloads the stored file, applies the watermark and prepares a verified MP4.',
+      },
+      { headers: noStore },
+    )
   }
 
   if (source.src.startsWith('/media/')) {

@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { clientIp } from '@/lib/api'
 import { getSource } from '@/lib/catalog'
-import { limits, MEDIA_MANAGEMENT_UNAVAILABLE, mediaManagementAvailable } from '@/lib/config'
+import { DOWNLOAD_PROCESSING_UNAVAILABLE, downloadProcessingAvailable, limits } from '@/lib/config'
 import { cancelJob, createJob, jobs, viewJob } from '@/lib/jobs'
 import { catalogKeyFor } from '@/lib/media-rules'
 import { rateLimit } from '@/lib/rate-limit'
@@ -27,7 +27,7 @@ const createSchema = z.object({
 })
 
 export async function POST(request: NextRequest) {
-  if (!mediaManagementAvailable()) return fail(MEDIA_MANAGEMENT_UNAVAILABLE, 501)
+  if (!downloadProcessingAvailable()) return fail(DOWNLOAD_PROCESSING_UNAVAILABLE, 501)
 
   const parsed = createSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
   if (!parsed.success) return fail('Invalid title id or episode.', 400)

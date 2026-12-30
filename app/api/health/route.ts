@@ -2,8 +2,15 @@ import { spawn } from 'node:child_process'
 import { access, constants, mkdir } from 'node:fs/promises'
 import { NextResponse } from 'next/server'
 import { isAdminConfigured, isAdminTokenStrong, MIN_ADMIN_TOKEN_LENGTH, RECOMMENDED_ADMIN_TOKEN_LENGTH } from '@/lib/admin-auth'
-import { catalogPath, mediaRoot } from '@/lib/catalog'
-import { isServerless, mediaManagementAvailable } from '@/lib/config'
+import { mediaRoot, readCatalog } from '@/lib/catalog'
+import {
+  blobStorageConfigured,
+  downloadProcessingAvailable,
+  isServerless,
+  mediaBackend,
+  mediaManagementAvailable,
+  useBlobStorage,
+} from '@/lib/config'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -40,11 +47,12 @@ async function canWriteMediaDir(serverless: boolean): Promise<boolean> {
 /** Always answers 200 so platform health checks do not restart a degraded but running service. */
 export async function GET() {
   const serverless = isServerless()
+  const usesBlob = useBlobStorage()
   const [mediaDirectoryWritable, ffmpegAvailable, ffprobeAvailable, catalogReadable] = await Promise.all([
     canWriteMediaDir(serverless),
     binaryAvailable('ffmpeg'),
     binaryAvailable('ffprobe'),
-    access(catalogPath(), constants.R_OK).then(() => true, () => false),
+    readCatalog().then(() => true, () => false),
   ])
 
   const checks = {
@@ -53,7 +61,10 @@ export async function GET() {
     adminTokenMinLength: MIN_ADMIN_TOKEN_LENGTH,
     adminTokenRecommendedLength: RECOMMENDED_ADMIN_TOKEN_LENGTH,
     adminTokenStrong: isAdminTokenStrong(),
+    mediaBackend: mediaBackend(),
+    blobStorageConfigured: blobStorageConfigured(),
     mediaManagementAvailable: mediaManagementAvailable(),
+    downloadProcessingAvailable: downloadProcessingAvailable(),
     mediaDirectoryWritable,
     catalogReadable,
     ffmpegAvailable,
@@ -61,7 +72,8 @@ export async function GET() {
   }
 
   const catalogueReady = checks.tmdbConfigured
-  const libraryReady = serverless || (checks.mediaManagementAvailable && mediaDirectoryWritable && ffmpegAvailable && ffprobeAvailable)
+  const diskReady = usesBlob || checks.mediaDirectoryWritable
+  const libraryReady = serverless || (checks.mediaManagementAvailable && diskReady && ffmpegAvailable && ffprobeAvailable)
 
   return NextResponse.json(
     {

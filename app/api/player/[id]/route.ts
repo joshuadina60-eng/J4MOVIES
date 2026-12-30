@@ -13,9 +13,11 @@ function fail(message: string, status: number) {
 }
 
 /**
- * Playback only ever comes from the server-side library: a local `/media` file
- * or an HTTPS file on a host the administrator allow-listed. Titles without a
- * registered, rights-cleared source return 404 instead of a third-party embed.
+ * Playback only ever comes from the server-side library: a file in the public
+ * Vercel Blob store, a local `/media` file, or an HTTPS file on a host the
+ * administrator allow-listed. Titles without a registered, rights-cleared
+ * source return 404 instead of a third-party embed. Blob files play straight
+ * from the CDN URL so no function proxies the video bytes.
  */
 export async function GET(request: Request, { params }: RouteContext) {
   const { id: rawId } = await params
@@ -48,9 +50,11 @@ export async function GET(request: Request, { params }: RouteContext) {
     src: `/api/media/${id}?sid=${index}&${query.toString()}`,
   }))
 
+  const url = source.blob ? source.blob.url : `/api/media/${id}?${query.toString()}`
+
   return NextResponse.json(
     {
-      url: `/api/media/${id}?${query.toString()}`,
+      url,
       subtitles,
       provider: 'J4 MOVIES library',
       type: 'direct',

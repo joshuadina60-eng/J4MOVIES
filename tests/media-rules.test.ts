@@ -6,12 +6,15 @@ import {
   catalogKeyFor,
   extensionOf,
   isAllowedHost,
+  isValidBlobVideoPathname,
   isValidCatalogKey,
   parseAllowedHosts,
   parseByteRange,
+  parsePublicBlobUrl,
   safeMediaRelativePath,
   sanitizeFilename,
   srtToVtt,
+  validateBlobMedia,
   validateCatalogEntry,
   validateRemoteVideoUrl,
   validateSubtitleTrack,
@@ -122,6 +125,58 @@ test('catalog entries require title, year, rights and an allowed source', () => 
   assert.equal(validateCatalogEntry({ title: 'X', year: 1700, rights: 'Owned', src: '/media/file.mp4' }, HOSTS), null)
   assert.equal(validateCatalogEntry({ title: '', year: 2020, rights: 'Owned', src: '/media/file.mp4' }, HOSTS), null)
   assert.equal(validateCatalogEntry({ title: 'X', year: 2020, rights: 'Owned', src: 'https://other.example.net/file.mp4' }, HOSTS), null)
+})
+
+test('blob media entries require a J4 video pathname on a public Blob store', () => {
+  const url = 'https://dvcq0czitfzdihkx.public.blob.vercel-storage.com/j4/media/m-550-abc.mp4'
+  const blob = { pathname: 'j4/media/m-550-abc.mp4', url, bytes: 1024, contentType: 'video/mp4' }
+  const entry = validateCatalogEntry({ title: 'Film', year: 2024, rights: 'Owned', src: url, blob }, HOSTS)
+  assert.deepEqual(entry, { title: 'Film', year: 2024, rights: 'Owned', src: url, blob })
+
+  assert.equal(
+    validateCatalogEntry({ title: 'Film', year: 2024, rights: 'Owned', src: url, blob: { ...blob, pathname: 'j4/media/other.mp4' } }, HOSTS),
+    null,
+  )
+  assert.equal(
+    validateCatalogEntry({ title: 'Film', year: 2024, rights: 'Owned', src: url, blob: { ...blob, pathname: '../secret.mp4' } }, HOSTS),
+    null,
+  )
+  assert.equal(
+    validateCatalogEntry(
+      { title: 'Film', year: 2024, rights: 'Owned', src: url, blob: { ...blob, url: url.replace('.public.', '.private.') } },
+      HOSTS,
+    ),
+    null,
+  )
+  assert.equal(
+    validateCatalogEntry({ title: 'Film', year: 2024, rights: 'Owned', src: url, blob: { ...blob, url: url.replace('.com/', '.com.evil.test/') } }, HOSTS),
+    null,
+  )
+
+  assert.deepEqual(validateBlobMedia({ pathname: 'j4/media/a.mp4', url: 'https://store.public.blob.vercel-storage.com/j4/media/a.mp4', bytes: -5, contentType: 'text/html' }), {
+    pathname: 'j4/media/a.mp4',
+    url: 'https://store.public.blob.vercel-storage.com/j4/media/a.mp4',
+  })
+  assert.equal(validateBlobMedia({ pathname: 'j4/media/a.mp4', url, bytes: 10 }), null)
+  assert.equal(validateBlobMedia(null), null)
+})
+
+test('blob pathnames stay inside the J4 media prefix and are video files', () => {
+  assert.equal(isValidBlobVideoPathname('j4/media/m-550-abc.mp4'), true)
+  assert.equal(isValidBlobVideoPathname('j4/media/tv-1396-s1-e1-abc.webm'), true)
+  assert.equal(isValidBlobVideoPathname('j4/media/notes.txt'), false)
+  assert.equal(isValidBlobVideoPathname('j4/media/../escape.mp4'), false)
+  assert.equal(isValidBlobVideoPathname('j4/media/nested/file.mp4'), false)
+  assert.equal(isValidBlobVideoPathname('j4/media/M-550.mp4'), false)
+  assert.equal(isValidBlobVideoPathname('other/m-550.mp4'), false)
+  assert.equal(isValidBlobVideoPathname(42), false)
+
+  const url = 'https://dvcq.public.blob.vercel-storage.com/j4/media/a.mp4'
+  assert.equal(parsePublicBlobUrl(url)?.hostname, 'dvcq.public.blob.vercel-storage.com')
+  assert.equal(parsePublicBlobUrl(url.replace('.public.', '.private.')), null)
+  assert.equal(parsePublicBlobUrl(url.replace('vercel-storage.com', 'vercel-storage.com.evil.test')), null)
+  assert.equal(parsePublicBlobUrl(`${url}?download=1`), null)
+  assert.equal(parsePublicBlobUrl(url.replace('https://', 'http://')), null)
 })
 
 test('extensions and content types are restricted to video formats', () => {

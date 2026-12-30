@@ -14,7 +14,7 @@ import {
   verifySessionToken,
 } from '@/lib/admin-auth'
 import { clientIp } from '@/lib/api'
-import { limits } from '@/lib/config'
+import { limits, mediaBackend } from '@/lib/config'
 import { rateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
         maxUploadBytes: limits.maxUploadBytes(),
         maxDownloadBytes: limits.maxDownloadBytes(),
         videoExtensions: limits.videoExtensions(),
+        uploadMode: mediaBackend(),
       },
     },
     { headers: noStore },

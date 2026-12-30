@@ -190,6 +190,15 @@ async function handle(request: NextRequest, context: RouteContext, headOnly: boo
   const sid = search.get('sid')
   if (sid !== null) return serveSubtitle(source, sid)
 
+  if (source.blob) {
+    // Public Blob files already answer Range requests at the CDN, so redirect
+    // instead of proxying the video through a serverless function.
+    return new Response(null, {
+      status: 307,
+      headers: { Location: source.blob.url, 'Cache-Control': 'private, no-store' },
+    })
+  }
+
   if (source.src.startsWith('/media/')) {
     try {
       const [root, file] = await Promise.all([mediaRootReal(), realpath(inputFor(source.src))])

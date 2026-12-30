@@ -87,7 +87,7 @@ tests/                                              node:test unit tests
 
 ## Known limitations
 
-- The download queue, local media storage and admin uploads need a persistent Node server with disk access and FFmpeg. On serverless hosting (Vercel) those endpoints return `501` with an explanation; the catalogue, search and admin sign-in still work. See [DEPLOYMENT.md](DEPLOYMENT.md).
+- On Vercel, connect a public **Vercel Blob** store (`BLOB_READ_WRITE_TOKEN`): admin uploads go straight from the browser to Blob, sources are registered in a Blob-hosted catalog, and playback streams from the Blob CDN. FFmpeg "Prepare MP4" downloads still need a persistent Node server with disk access and FFmpeg. Without Blob, serverless deployments are catalogue-only (`501` for media management). See [DEPLOYMENT.md](DEPLOYMENT.md).
 - The job queue and catalog lock are in-process: run one app instance for media management.
 - "My List" is stored in the browser (`localStorage`) because it is a device-local bookmark list without user accounts.
 - TMDB regions for watch providers are a single configured region.

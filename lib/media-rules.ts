@@ -15,10 +15,21 @@ const VIDEO_CONTENT_TYPES: Record<string, string> = {
   '.ogv': 'video/ogg',
 }
 
+export const BLOB_MEDIA_PREFIX = 'j4/media/'
+const PUBLIC_BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com'
+
 export type SubtitleTrack = {
   label: string
   lang: string
   src: string
+}
+
+/** A video file stored in the public Vercel Blob store. */
+export type BlobMedia = {
+  pathname: string
+  url: string
+  bytes?: number
+  contentType?: string
 }
 
 export type CatalogSource = {
@@ -26,6 +37,7 @@ export type CatalogSource = {
   year: number
   rights: string
   src: string
+  blob?: BlobMedia
   subtitles?: SubtitleTrack[]
 }
 
@@ -113,6 +125,51 @@ export function validateSubtitleTrack(value: unknown, allowedHosts: readonly str
   return { label, lang, src: url.toString() }
 }
 
+/** Only video files uploaded by this app's admin flow can be addressed in the Blob store. */
+export function isValidBlobVideoPathname(value: unknown): value is string {
+  if (typeof value !== 'string' || !value.startsWith(BLOB_MEDIA_PREFIX)) return false
+  const name = value.slice(BLOB_MEDIA_PREFIX.length)
+  if (!/^[a-z0-9][a-z0-9-]{0,80}\.[a-z0-9]{2,5}$/.test(name)) return false
+  return isAllowedVideoExtension(extensionOf(name))
+}
+
+/** Public Vercel Blob URLs live on `<store>.public.blob.vercel-storage.com` and nothing else. */
+export function parsePublicBlobUrl(raw: unknown): URL | null {
+  if (typeof raw !== 'string' || raw.length > 2048) return null
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.search) return null
+  const host = url.hostname.toLowerCase()
+  if (!host.endsWith(PUBLIC_BLOB_HOST_SUFFIX)) return null
+  const store = host.slice(0, -PUBLIC_BLOB_HOST_SUFFIX.length)
+  if (!/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(store)) return null
+  return url
+}
+
+export function validateBlobMedia(value: unknown): BlobMedia | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Record<string, unknown>
+  if (!isValidBlobVideoPathname(raw.pathname)) return null
+  const url = parsePublicBlobUrl(raw.url)
+  if (!url || url.pathname !== `/${raw.pathname}`) return null
+  const bytes =
+    Number.isSafeInteger(raw.bytes) && (raw.bytes as number) > 0 ? (raw.bytes as number) : undefined
+  const contentType =
+    typeof raw.contentType === 'string' && raw.contentType.startsWith('video/') && raw.contentType.length <= 100
+      ? raw.contentType
+      : undefined
+  return {
+    pathname: raw.pathname,
+    url: url.toString(),
+    ...(bytes ? { bytes } : {}),
+    ...(contentType ? { contentType } : {}),
+  }
+}
+
 export function catalogKeyFor(
   id: number,
   mediaType: 'movie' | 'tv' = 'movie',
@@ -144,7 +201,13 @@ export function validateCatalogEntry(value: unknown, allowedHosts: readonly stri
   if (typeof raw.src !== 'string' || raw.src.length > 2048) return null
 
   let src: string
-  if (raw.src.startsWith('/media/')) {
+  let blob: BlobMedia | undefined
+  if (raw.blob !== undefined) {
+    const validated = validateBlobMedia(raw.blob)
+    if (!validated) return null
+    blob = validated
+    src = validated.url
+  } else if (raw.src.startsWith('/media/')) {
     const relative = safeMediaRelativePath(raw.src)
     if (!relative || !isAllowedVideoExtension(extensionOf(relative))) return null
     src = raw.src
@@ -168,6 +231,7 @@ export function validateCatalogEntry(value: unknown, allowedHosts: readonly stri
     year: raw.year as number,
     rights: raw.rights.trim(),
     src,
+    ...(blob ? { blob } : {}),
     ...(subtitles ? { subtitles } : {}),
   }
 }

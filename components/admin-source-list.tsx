@@ -1,9 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { upload } from '@vercel/blob/client'
 import { LoaderCircleIcon, Trash2Icon } from 'lucide-react'
 import type { AdminLimits } from '@/components/admin-panel'
 import { Button } from '@/components/ui/button'
+import { extensionOf, isAllowedVideoExtension, videoContentType } from '@/lib/media-rules'
 
 type SourceSummary = {
   key: string
@@ -11,7 +13,7 @@ type SourceSummary = {
   year: number
   rights: string
   src: string
-  kind: 'local' | 'remote'
+  kind: 'local' | 'blob' | 'remote'
   file: string | null
   bytes: number | null
   exists: boolean
@@ -115,6 +117,54 @@ export function AdminSourceList({ limits }: { limits?: AdminLimits }) {
     xhr.send(selected)
   }
 
+  async function uploadFileToBlob(selected: File, query: URLSearchParams, onDone: () => void) {
+    const extension = extensionOf(selected.name)
+    if (!isAllowedVideoExtension(extension)) {
+      setError('Choose an .mp4, .m4v, .webm, .mov or .ogv video file.')
+      onDone()
+      return
+    }
+    const label = mediaType === 'tv' ? `tv-${id.trim()}-s${season}-e${episode}` : `m-${id.trim()}`
+    const pathname = `j4/media/${label}-${crypto.randomUUID()}${extension}`
+    const contentType = videoContentType(selected.name)
+    setBusy(true)
+    setUploadPercent(0)
+    try {
+      const blob = await upload(pathname, selected, {
+        access: 'public',
+        handleUploadUrl: '/api/admin/blob-upload',
+        contentType: contentType !== 'application/octet-stream' ? contentType : selected.type || 'application/octet-stream',
+        multipart: selected.size > 64 * 1024 * 1024,
+        onUploadProgress: ({ percentage }) => setUploadPercent(Math.min(100, Math.max(0, Math.round(percentage)))),
+      })
+
+      query.set('mode', 'blob')
+      query.set('pathname', blob.pathname)
+      const response = await fetch(`/api/admin/upload?${query.toString()}`, { method: 'POST', cache: 'no-store' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || `Registration failed (${response.status}).`)
+
+      setMessage(
+        `Uploaded ${data.title ?? selected.name}${data.bytes ? ` (${formatBytes(data.bytes)})` : ''} to Vercel Blob storage.`,
+      )
+      setError('')
+      setFile(null)
+      setRightsConfirmed(false)
+      await loadSources()
+    } catch (reason) {
+      const text = reason instanceof Error ? reason.message : 'The upload failed.'
+      setError(
+        /client token/i.test(text)
+          ? 'The upload was not authorised. Check that your admin session is still signed in and try again.'
+          : text,
+      )
+    } finally {
+      setUploadPercent(null)
+      setBusy(false)
+      onDone()
+    }
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (busy) return
@@ -164,7 +214,10 @@ export function AdminSourceList({ limits }: { limits?: AdminLimits }) {
       setError(`Choose a file smaller than ${formatBytes(limits.maxUploadBytes)}.`)
       return
     }
-    if (file) uploadFile(file, query, () => undefined)
+    if (file) {
+      if (limits?.uploadMode === 'blob') uploadFileToBlob(file, query, () => undefined)
+      else uploadFile(file, query, () => undefined)
+    }
   }
 
   async function removeSource(key: string) {
@@ -196,9 +249,9 @@ export function AdminSourceList({ limits }: { limits?: AdminLimits }) {
     <div className="space-y-6">
       {!mediaManagement && (
         <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">
-          This deployment is serverless, so uploads, source registration and FFmpeg downloads are disabled here. The
-          catalogue and any existing registered library entries still work. See DEPLOYMENT.md for the supported media
-          host setup.
+          Media uploads and source registration are unavailable on this deployment. Connect a Vercel Blob store
+          (BLOB_READ_WRITE_TOKEN) on serverless hosts, or use a persistent Node host with disk access for uploads and
+          FFmpeg downloads. See DEPLOYMENT.md.
         </p>
       )}
 
@@ -206,8 +259,10 @@ export function AdminSourceList({ limits }: { limits?: AdminLimits }) {
         <div>
           <h2 className="font-semibold">Register an authorised file</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Register a movie or a single TV episode that you own or are permitted to distribute. Files are inspected with
-            FFprobe before they are saved.
+            Register a movie or a single TV episode that you own or are permitted to distribute.{' '}
+            {limits?.uploadMode === 'blob'
+              ? 'Files upload directly to Vercel Blob storage and stream from its CDN.'
+              : 'Files are inspected with FFprobe before they are saved.'}
           </p>
         </div>
 
@@ -391,9 +446,14 @@ export function AdminSourceList({ limits }: { limits?: AdminLimits }) {
                       {source.title} <span className="text-muted-foreground">({source.year})</span>
                     </p>
                     <p className="mt-1 font-mono text-xs text-muted-foreground">
-                      {source.key} · {source.kind === 'local' ? `local file: ${source.file ?? 'unknown'}` : `remote host: ${source.file ?? 'unknown'}`}{' '}
-                      · {source.kind === 'local' ? formatBytes(source.bytes) : 'remote'}{' '}
-                      {source.kind === 'local' && !source.exists ? '· file missing' : ''}
+                      {source.key} ·{' '}
+                      {source.kind === 'local'
+                        ? `local file: ${source.file ?? 'unknown'}`
+                        : source.kind === 'blob'
+                          ? `blob storage: ${source.file ?? 'unknown'}`
+                          : `remote host: ${source.file ?? 'unknown'}`}{' '}
+                      · {source.kind === 'remote' ? 'remote' : formatBytes(source.bytes)}{' '}
+                      {source.kind !== 'remote' && !source.exists ? '· file missing' : ''}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">Rights: {source.rights}</p>
                   </div>

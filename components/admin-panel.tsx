@@ -9,6 +9,7 @@ export type AdminLimits = {
   maxUploadBytes: number
   maxDownloadBytes: number
   videoExtensions: string[]
+  uploadMode: 'blob' | 'local'
 }
 
 type SessionInfo = {

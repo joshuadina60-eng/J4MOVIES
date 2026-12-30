@@ -8,8 +8,9 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self' data:",
   "img-src 'self' data: blob: https://image.tmdb.org",
-  "connect-src 'self'",
-  "media-src 'self' blob:",
+  // Browser uploads go straight to the Vercel Blob API (vercel.com/api/blob); playback streams from the public Blob CDN.
+  "connect-src 'self' https://vercel.com https://blob.vercel-storage.com https://*.blob.vercel-storage.com",
+  "media-src 'self' blob: https://*.public.blob.vercel-storage.com",
   "frame-src https://www.youtube-nocookie.com",
   "object-src 'none'",
   "base-uri 'self'",

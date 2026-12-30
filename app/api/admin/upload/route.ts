@@ -9,12 +9,15 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { authorizeAdmin, canMutateWithSession } from '@/lib/admin-guard'
 import { clientIp, parseQuery } from '@/lib/api'
-import { allowedHosts, mediaRoot, upsertSource } from '@/lib/catalog'
-import { limits, MEDIA_MANAGEMENT_UNAVAILABLE, mediaManagementAvailable } from '@/lib/config'
+import { deleteBlobFile, getBlobFile } from '@/lib/blob-media'
+import { allowedHosts, mediaRoot, upsertSource, type CatalogSource } from '@/lib/catalog'
+import { limits, MEDIA_MANAGEMENT_UNAVAILABLE, mediaManagementAvailable, useBlobStorage } from '@/lib/config'
 import {
   catalogKeyFor,
   extensionOf,
   isAllowedVideoExtension,
+  isValidBlobVideoPathname,
+  parsePublicBlobUrl,
   validateRemoteVideoUrl,
   VIDEO_EXTENSIONS,
 } from '@/lib/media-rules'
@@ -32,13 +35,14 @@ const paramsSchema = z.object({
   type: z.enum(['movie', 'tv']).default('movie'),
   season: z.coerce.number().int().min(1).max(200).optional(),
   episode: z.coerce.number().int().min(1).max(5000).optional(),
-  mode: z.enum(['upload', 'link']).default('upload'),
+  mode: z.enum(['upload', 'blob', 'link']).default('upload'),
   title: z.string().trim().min(1).max(180),
   year: z.coerce.number().int().min(1888).max(2200),
   rights: z.string().trim().min(1).max(500),
   rightsConfirmed: z.literal('true'),
   url: z.string().max(2048).optional(),
   filename: z.string().max(255).optional(),
+  pathname: z.string().max(200).optional(),
 })
 
 type UploadParams = z.infer<typeof paramsSchema>
@@ -59,7 +63,67 @@ export async function POST(request: NextRequest) {
   if (!key) return fail('TV sources require a valid season and episode number.', 400)
 
   if (input.mode === 'link') return registerLink(key, input)
+  if (input.mode === 'blob') return registerBlob(key, input)
   return registerUpload(request, key, input)
+}
+
+async function registerBlob(key: string, input: UploadParams) {
+  if (!useBlobStorage()) return fail('Vercel Blob storage is not enabled on this server.', 400)
+  const pathname = input.pathname ?? ''
+  if (!isValidBlobVideoPathname(pathname)) {
+    return fail(`Upload a ${VIDEO_EXTENSIONS.join(', ')} file through the admin form.`, 400)
+  }
+
+  let info: Awaited<ReturnType<typeof getBlobFile>>
+  try {
+    info = await getBlobFile(pathname)
+  } catch (error) {
+    console.error('[J4] Uploaded blob could not be inspected:', error instanceof Error ? error.message : error)
+    return fail('The uploaded file could not be verified in storage.', 502)
+  }
+  if (!info || info.pathname !== pathname) return fail('The uploaded file was not found in storage.', 404)
+
+  const url = parsePublicBlobUrl(info.url)
+  if (!url || url.pathname !== `/${pathname}`) {
+    return fail('The uploaded file location is not valid.', 502)
+  }
+  if (info.size <= 0) {
+    await deleteBlobFile(pathname)
+    return fail('The uploaded file is empty.', 400)
+  }
+  if (info.size > limits.maxUploadBytes()) {
+    await deleteBlobFile(pathname)
+    return fail('This file exceeds the configured upload limit.', 413)
+  }
+  const contentType = (info.contentType || '').toLowerCase()
+  if (contentType && !contentType.startsWith('video/') && !contentType.startsWith('application/octet-stream')) {
+    await deleteBlobFile(pathname)
+    return fail('The uploaded file does not contain a video.', 415)
+  }
+
+  const source: CatalogSource = {
+    title: input.title,
+    year: input.year,
+    rights: input.rights,
+    src: url.toString(),
+    blob: {
+      pathname,
+      url: url.toString(),
+      bytes: info.size,
+      ...(contentType.startsWith('video/') ? { contentType } : {}),
+    },
+  }
+  try {
+    await upsertSource(key, source)
+  } catch (error) {
+    await deleteBlobFile(pathname)
+    console.error('[J4] Blob source registration failed:', error instanceof Error ? error.message : error)
+    return fail('Could not save the authorised source to the server catalog.', 500)
+  }
+  return NextResponse.json(
+    { ok: true, content: key, title: input.title, bytes: info.size, storage: 'blob' },
+    { headers: noStore },
+  )
 }
 
 async function registerLink(key: string, input: UploadParams) {
@@ -83,6 +147,12 @@ async function registerLink(key: string, input: UploadParams) {
 }
 
 async function registerUpload(request: NextRequest, key: string, input: UploadParams) {
+  if (useBlobStorage()) {
+    return fail(
+      'This deployment stores uploads in Vercel Blob. Upload through the admin form so the file goes directly to Blob storage.',
+      400,
+    )
+  }
   const filename = (input.filename ?? '').split(/[\\/]/).pop() ?? ''
   const extension = extensionOf(filename)
   if (!filename || filename.length > 200 || !isAllowedVideoExtension(extension)) {
