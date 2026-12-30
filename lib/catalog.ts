@@ -1,0 +1,180 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import {
+  catalogKeyFor,
+  isValidCatalogKey,
+  parseAllowedHosts,
+  safeMediaRelativePath,
+  validateCatalogEntry,
+  type CatalogSource,
+} from '@/lib/media-rules'
+
+export type { CatalogSource } from '@/lib/media-rules'
+
+/**
+ * Server-side media source registry. Only explicitly rights-cleared direct
+ * video files can be registered here, either as `/media/<file>` stored on this
+ * server or as an HTTPS file on a host listed in DOWNLOAD_ALLOWED_HOSTS.
+ * Storage is a JSON file so no database is required for a single-node deploy.
+ */
+
+export function mediaRoot(): string {
+  return path.resolve(/* turbopackIgnore: true */ process.env.J4_MEDIA_DIR || path.join(process.cwd(), 'public', 'media'))
+}
+
+export function catalogPath(): string {
+  return path.resolve(/* turbopackIgnore: true */ process.env.J4_CATALOG_PATH || path.join(process.cwd(), 'content', 'catalog.json'))
+}
+
+export function allowedHosts(): string[] {
+  return parseAllowedHosts(process.env.DOWNLOAD_ALLOWED_HOSTS)
+}
+
+export async function readCatalog(): Promise<Record<string, CatalogSource>> {
+  let raw: string
+  try {
+    raw = await readFile(catalogPath(), 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+    throw error
+  }
+  const parsed = JSON.parse(raw) as unknown
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Catalog file is not a JSON object.')
+  }
+  const hosts = allowedHosts()
+  const catalog: Record<string, CatalogSource> = {}
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!isValidCatalogKey(key)) continue
+    const entry = validateCatalogEntry(value, hosts)
+    if (entry) catalog[key] = entry
+  }
+  return catalog
+}
+
+async function writeCatalog(catalog: Record<string, CatalogSource>): Promise<void> {
+  const target = catalogPath()
+  await mkdir(path.dirname(target), { recursive: true })
+  const temporary = `${target}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temporary, `${JSON.stringify(catalog, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
+    await rename(temporary, target)
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {})
+    throw error
+  }
+}
+
+const lockStore = globalThis as unknown as { j4CatalogLock?: Promise<unknown> }
+
+/** Serialises read-modify-write cycles inside this server process. */
+function withCatalogLock<T>(task: () => Promise<T>): Promise<T> {
+  const previous = lockStore.j4CatalogLock ?? Promise.resolve()
+  const run = previous.then(task, task)
+  lockStore.j4CatalogLock = run.catch(() => undefined)
+  return run
+}
+
+export async function getSource(
+  id: number,
+  mediaType: 'movie' | 'tv' = 'movie',
+  season?: number,
+  episode?: number,
+): Promise<CatalogSource | null> {
+  const key = catalogKeyFor(id, mediaType, season, episode)
+  if (!key) return null
+  try {
+    const catalog = await readCatalog()
+    return catalog[key] ?? null
+  } catch (error) {
+    console.error('[J4] Could not read the media catalog:', error instanceof Error ? error.message : error)
+    return null
+  }
+}
+
+/** Resolve a configured /media path and ensure it stays inside the media root. */
+export function inputFor(src: string): string {
+  const relative = safeMediaRelativePath(src)
+  if (!relative) throw new Error('Invalid local media path')
+  const root = mediaRoot()
+  const file = path.resolve(/* turbopackIgnore: true */ root, relative)
+  if (!file.startsWith(root + path.sep)) throw new Error('Invalid local media path')
+  return file
+}
+
+export async function upsertSource(key: string, source: CatalogSource): Promise<void> {
+  if (!isValidCatalogKey(key)) throw new Error('Invalid catalog key')
+  await withCatalogLock(async () => {
+    const catalog = await readCatalog()
+    catalog[key] = source
+    await writeCatalog(catalog)
+  })
+}
+
+export async function removeSource(key: string): Promise<{ removed: boolean; fileDeleted: boolean }> {
+  if (!isValidCatalogKey(key)) return { removed: false, fileDeleted: false }
+  return withCatalogLock(async () => {
+    const catalog = await readCatalog()
+    const existing = catalog[key]
+    if (!existing) return { removed: false, fileDeleted: false }
+    delete catalog[key]
+    await writeCatalog(catalog)
+    let fileDeleted = false
+    if (existing.src.startsWith('/media/')) {
+      try {
+        await rm(inputFor(existing.src), { force: true })
+        fileDeleted = true
+      } catch (error) {
+        console.error('[J4] Registered file could not be removed:', error instanceof Error ? error.message : error)
+      }
+    }
+    return { removed: true, fileDeleted }
+  })
+}
+
+export type AdminSourceSummary = {
+  key: string
+  title: string
+  year: number
+  rights: string
+  src: string
+  kind: 'local' | 'remote'
+  file: string | null
+  bytes: number | null
+  exists: boolean
+  subtitles: number
+}
+
+export async function listSources(): Promise<AdminSourceSummary[]> {
+  const catalog = await readCatalog()
+  const entries = await Promise.all(
+    Object.entries(catalog).map(async ([key, source]): Promise<AdminSourceSummary> => {
+      const base = {
+        key,
+        title: source.title,
+        year: source.year,
+        rights: source.rights,
+        src: source.src,
+        subtitles: source.subtitles?.length ?? 0,
+      }
+      if (!source.src.startsWith('/media/')) {
+        let host = ''
+        try {
+          host = new URL(source.src).hostname
+        } catch {
+          host = ''
+        }
+        return { ...base, kind: 'remote', file: host || null, bytes: null, exists: true }
+      }
+      const file = safeMediaRelativePath(source.src)?.split('/').pop() ?? null
+      try {
+        const info = await stat(inputFor(source.src))
+        return { ...base, kind: 'local', file, bytes: info.isFile() ? info.size : null, exists: info.isFile() }
+      } catch {
+        return { ...base, kind: 'local', file, bytes: null, exists: false }
+      }
+    }),
+  )
+  return entries.sort((a, b) => a.title.localeCompare(b.title) || a.key.localeCompare(b.key))
+}
