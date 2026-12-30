@@ -48,7 +48,7 @@ export function MovieCard({
           <h3 className="font-sans text-sm leading-snug font-semibold text-balance transition-colors group-hover:text-primary">
             {title}
           </h3>
-          <p className="flex items-center gap-1 text-xs text-muted-foreground"><StarIcon aria-hidden="true" className="size-3 fill-current" />{movie.rating ? movie.rating.toFixed(1) : 'New'}{landscape && ' IMDb'}{movie.year && ` · ${movie.year}`}</p>
+          <p className="flex items-center gap-1 text-xs text-muted-foreground"><StarIcon aria-hidden="true" className="size-3 fill-current" />{movie.rating ? movie.rating.toFixed(1) : 'New'}{movie.year && ` · ${movie.year}`}</p>
         </div>
       </Link>
       <MyListToggle movie={movie} />

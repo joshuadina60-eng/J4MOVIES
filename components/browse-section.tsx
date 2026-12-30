@@ -47,13 +47,13 @@ export function BrowseSection() {
       <div className="mb-7 flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.025] px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="font-bold">Find by genre</h2>
-          <label className="flex items-center gap-3 text-sm text-white/70">
-            Country
+          <label className="flex w-full items-center gap-3 text-sm text-white/70 sm:w-auto">
+            <span className="shrink-0">Country</span>
             <select
               aria-label="Filter movies by country"
               value={country ?? ''}
               onChange={event => setCountry(event.target.value || null)}
-              className="h-10 min-w-56 rounded-full border border-white/25 bg-[#111] px-4 text-white outline-none focus:border-white/70"
+              className="h-10 w-full min-w-0 rounded-full border border-white/25 bg-[#111] px-4 text-white outline-none focus:border-white/70 sm:w-auto sm:min-w-56"
             >
               <option value="">All countries</option>
               <option value="US">Hollywood (United States)</option>

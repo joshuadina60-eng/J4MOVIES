@@ -5,8 +5,8 @@ import type { MovieSummary } from '@/lib/types'
 
 export function FeaturedHero({ movie, sideMovies = [] }: { movie: MovieSummary; sideMovies?: MovieSummary[] }) {
   return (
-    <section className="mx-auto grid w-full max-w-[1600px] gap-5 px-4 pt-5 sm:px-7 lg:grid-cols-[minmax(0,1fr)_330px]">
-      <Link href={`/movies/${movie.id}`} className="group relative isolate flex min-h-[340px] items-end justify-between gap-4 overflow-hidden rounded-3xl bg-[#151515] p-6 sm:min-h-[390px] sm:p-9 lg:min-h-[440px]">
+    <section className="mx-auto grid w-full max-w-[1600px] grid-cols-1 gap-5 px-4 pt-5 sm:px-7 lg:grid-cols-[minmax(0,1fr)_330px]">
+      <Link href={`/movies/${movie.id}`} className="group relative isolate flex min-h-[340px] min-w-0 items-end justify-between gap-4 overflow-hidden rounded-3xl bg-[#151515] p-6 sm:min-h-[390px] sm:p-9 lg:min-h-[440px]">
         {movie.backdropUrl && <Image src={movie.backdropUrl} alt="" fill priority sizes="(max-width: 1024px) 100vw, 1100px" className="-z-20 object-cover transition-transform duration-700 group-hover:scale-[1.03]" />}
         <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-black/80 via-black/25 to-transparent" />
         <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-t from-black/85 via-transparent to-black/10" />
@@ -20,7 +20,7 @@ export function FeaturedHero({ movie, sideMovies = [] }: { movie: MovieSummary; 
         </div>
         <span aria-hidden="true" className="absolute bottom-6 right-6 hidden size-14 items-center justify-center rounded-full border border-white/70 bg-black/30 text-white backdrop-blur transition group-hover:scale-110 sm:flex"><PlayIcon className="ml-1 size-7 fill-current" /></span>
       </Link>
-      <aside className="flex flex-col gap-3">
+      <aside className="flex min-w-0 flex-col gap-3">
         <h2 className="flex items-center gap-2 text-base font-bold"><span className="h-5 w-1 rounded-full bg-primary" />Now watching</h2>
         {sideMovies.map((item) => (
           <Link key={item.id} href={`/movies/${item.id}`} className="group flex min-w-0 items-center gap-3 rounded-xl p-1 transition hover:bg-white/5">

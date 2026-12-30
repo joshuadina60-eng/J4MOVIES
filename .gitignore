@@ -26,3 +26,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# uploaded / registered media files (keep the directory placeholder)
+/public/media/*
+!/public/media/.gitkeep
+/content/*.tmp

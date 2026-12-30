@@ -1,8 +1,11 @@
 import type { Metadata, Viewport } from 'next'
+import { Bodoni_Moda, Manrope } from 'next/font/google'
 import { SiteFooter } from '@/components/site-footer'
 import { SiteHeader } from '@/components/site-header'
-import { AdGuard } from '@/components/ad-guard'
 import './globals.css'
+
+const manrope = Manrope({ subsets: ['latin'], variable: '--font-manrope', display: 'swap' })
+const bodoni = Bodoni_Moda({ subsets: ['latin'], variable: '--font-bodoni', display: 'swap' })
 
 export const metadata: Metadata = {
   title: {
@@ -10,7 +13,7 @@ export const metadata: Metadata = {
     template: '%s · J4 MOVIES',
   },
   description:
-    'Browse trending, popular and top-rated films, explore film details, and watch available streams.',
+    'Browse trending, popular and top-rated films and series, explore cast and episode details, and play titles from the J4 MOVIES library.',
   icons: {
     icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
     apple: [{ url: '/icon.svg', type: 'image/svg+xml' }],
@@ -19,7 +22,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'dark',
-  themeColor: '#100e0b',
+  themeColor: '#050505',
 }
 
 export default function RootLayout({
@@ -28,7 +31,7 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className="dark bg-background">
+    <html lang="en" className={`dark bg-background ${manrope.variable} ${bodoni.variable}`}>
       <body className="flex min-h-dvh flex-col bg-background font-sans text-foreground antialiased">
         <a
           href="#main"
@@ -36,7 +39,6 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <AdGuard />
         <SiteHeader />
         <main id="main" className="flex-1">
           {children}

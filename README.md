@@ -1,63 +1,95 @@
 # J4 MOVIES
 
-Movie discovery and playback built with Next.js.
+A Next.js 16 media catalogue and library application. Metadata comes from the TMDB API; video only ever comes from a server-side library of files that an administrator has registered and confirmed the rights to distribute.
 
-## Deploy
+## What the app does
 
-The included Render blueprint runs the app with FFmpeg and a persistent 1 GB disk for authorised media. Uploads are limited to 800 MB per file. Persistent disk and service charges may apply.
+- **Catalogue** – trending, popular, top-rated, now-playing/upcoming movies and trending/popular/on-the-air series from TMDB, with genre and origin-country filters, a paged "All titles" browser, movie detail pages (cast, trailer, legal watch providers) and series detail pages.
+- **Search** – combined movie + series search with paging. When an exact query returns nothing, progressively shorter forms of the query are tried and the UI labels the result as "closest matches". Series searches can target one season's episodes via `GET /api/series/:id?season=N`.
+- **Episode navigation** – season switcher, episode cards with stills, air date and runtime, previous/next episode links and automatic hand-off to the next season.
+- **Playback** – native HTML5 `<video>` player streaming from `GET /api/media/:id` (HTTP Range, 206/416, subtitles served as WebVTT). Video is only served when a rights-cleared source is registered in the library; there is no third-party embed fallback. Unregistered titles return `404`. Playback supports MP4/M4V/WebM/MOV/OGV; FFprobe data tells the UI when a file's codec is not browser-playable.
+- **Authorised downloads** – `lib/jobs.ts` runs FFmpeg on the server to produce a watermarked H.264/AAC MP4 (or remux/transcode without the watermark when `J4_DOWNLOAD_WATERMARK=0`). Jobs report phases (downloading → probing → processing → finalizing), retry remote fetches, can be cancelled, are deduplicated per title, and their files are deleted after `J4_JOB_TTL_MS`.
+- **Admin panel** (`/admin`) – sign in with the server-side token to get a signed, HttpOnly, SameSite=Strict session cookie (8 h). Register a movie or single TV episode by uploading a file (FFprobe-verified, upload progress via XHR) or by linking an HTTPS direct file on an allow-listed host. List registered sources and remove them (uploaded files are deleted from disk).
+- **Operations** – `/api/health` reports runtime, configured credentials and tool availability without leaking secrets.
 
-1. Deploy this repository on Render using `render.yaml`.
-2. Set `TMDB_READ_ACCESS_TOKEN` to your TMDB Read Access Token (preferred), or set `TMDB_API_KEY` as the API-key fallback. Keep credentials in the hosting provider secret/environment settings; never commit them to the repository or ZIP.
-3. Set a strong `J4_ADMIN_UPLOAD_TOKEN`.
-4. Optionally set `DOWNLOAD_ALLOWED_HOSTS` for approved direct video hosts. 5. Confirm `/api/health` reports the required server checks as ready before testing downloads.
+## Stack
 
-## Admin
+Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · SWR · Zod · FFmpeg/FFprobe (system binaries).
 
-Visit `/admin` and enter the server-side admin token to upload rights-cleared video files or register an approved HTTPS direct-video URL. Direct URLs must use an exact hostname in `DOWNLOAD_ALLOWED_HOSTS`, point to an MP4/M4V/WebM/MOV file, and are fetched without following redirects. The admin must explicitly confirm distribution rights. Movies and individual TV episodes with authorised direct video sources can be played from the J4 library or downloaded. Downloads are watermarked by default; set `J4_DOWNLOAD_WATERMARK=0` to use stream-copy/remux when compatible.
+## Quick start (Node host with FFmpeg)
 
-The download catalogue is stored beside media on the persistent disk. Back up that disk regularly. Increase its capacity before adding more files.
+Requirements: Node 24+, pnpm 12+, `ffmpeg` and `ffprobe` on `PATH`.
 
-## Discovery features
-
-- `/my-list` stores bookmarked titles in the current browser on the current device.
-- New Releases links to the upcoming movie rail.
-- Anime discovery separates Japanese animation films from anime series using TMDB discover endpoints.
-- Movie detail pages can show official YouTube trailers and TMDB legal availability links for Nigeria when TMDB returns them.
-
-## Local development
-
-Install with `pnpm install`, copy `.env.example` to `.env.local`, then run `pnpm dev`. Run `pnpm typecheck` and `pnpm build` before deployment, and `pnpm start` to run the production build. Production downloads require FFmpeg and FFprobe on the server.
-
-Upload and download only files you own or are licensed to distribute.
-
-## Authorised Smart Downloads
-
-The player now includes a Smart Download panel tied to the same trusted TMDB movie ID or TV series ID plus season/episode currently shown by the player. The browser never submits a source URL. The server resolves a source only from `content/catalog.json` and requires non-empty administrator-entered rights notes, a local `/media/` file or an HTTPS direct-file URL whose hostname is in `DOWNLOAD_ALLOWED_HOSTS`. External iframe playback sources (including the configured Binge embed) are not downloadable through this feature; playback availability is not download permission.
-
-Movie entries use the numeric movie ID as the key. Episode entries use the collision-safe key `tv:<tmdb-series-id>:<season-number>:<episode-number>`. Example structure (replace values with sources you are authorised to distribute):
-
-```json
-{
-  "603": { "title": "Example Film", "year": 2026, "rights": "Owned/licensed for distribution; permission recorded by administrator", "src": "/media/example-film.mp4" },
-  "tv:1418:1:1": { "title": "Example Series S01E01", "year": 2026, "rights": "Owned/licensed for distribution; permission recorded by administrator", "src": "/media/example-episode.mp4" }
-}
+```bash
+pnpm install --frozen-lockfile
+cp .env.example .env.local        # fill in the values described below
+pnpm dev                          # http://localhost:3000
 ```
 
-The server uses FFprobe for local source metadata and validates output with FFprobe before marking a job ready. `J4_DOWNLOAD_WATERMARK=1` (default) keeps the watermark/transcode path. Set it to `0` to use FFmpeg stream-copy/remux where compatible, without watermarking. Output is MP4; unsupported stream/container combinations can fail rather than silently claiming compatibility. Remote allow-listed direct files can be processed, but their source metadata/size is not reported in the availability panel before processing. HLS playlists and third-party iframe streams are deliberately not fetched or converted.
+1. Set `TMDB_READ_ACCESS_TOKEN` (TMDB v4 read access token) so the catalogue loads.
+2. Set `J4_ADMIN_UPLOAD_TOKEN` (minimum 8 characters; 24+ random characters from `openssl rand -base64 32` is recommended).
+3. Open `/admin`, sign in, and register a file you own or are allowed to distribute.
+4. Open the title's page and press **Watch**.
 
+## Scripts
 
-## Search all titles
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Development server |
+| `pnpm build` | Production build |
+| `pnpm start` | Serve the production build |
+| `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm test` | Unit tests (`node --test`, 21 tests) |
 
-The `/search` page defaults to **All Titles**, querying TMDB movie and TV search endpoints in parallel and combining results by media type, popularity and rating. Use the Movies or Series & anime filters to narrow results. TMDB credentials are required for live search.
+## Environment variables
 
-## Authorised TV episode sources
+All variables are server-side only. Never prefix them with `NEXT_PUBLIC_`.
 
-The admin panel can register an authorised movie file or a specific TV episode. For TV, enter the TMDB series ID, season number and episode number. The catalogue key is `tv:<seriesId>:<season>:<episode>`; movie keys remain the movie ID. Uploads and direct-file registrations require `J4_ADMIN_UPLOAD_TOKEN`, an explicit rights confirmation, and configured host allowlisting for remote files. Local uploaded episode files are streamed through the server's episode-aware media route.
+| Name | Required | Purpose |
+| --- | --- | --- |
+| `TMDB_READ_ACCESS_TOKEN` | Yes (catalogue) | TMDB v4 bearer token |
+| `TMDB_API_KEY` | No | Alternative to the bearer token |
+| `J4_WATCH_REGION` | No | Two-letter region for TMDB watch providers (default `NG`) |
+| `J4_ADMIN_UPLOAD_TOKEN` | Yes (admin/media) | Admin token, ≥ 8 characters (24+ recommended and flagged in `/admin` when shorter); also the session signing key |
+| `DOWNLOAD_ALLOWED_HOSTS` | No | Comma-separated hostnames allowed as remote media sources |
+| `J4_MEDIA_DIR` | No | Media directory (default `public/media`) |
+| `J4_CATALOG_PATH` | No | JSON source registry (default `content/catalog.json`) |
+| `J4_MAX_UPLOAD_BYTES` | No | Upload limit (default 800 MB) |
+| `J4_MAX_DOWNLOAD_BYTES` | No | Source size limit for prepared downloads (default 800 MB) |
+| `J4_DOWNLOAD_WATERMARK` | No | `1` (default) watermark + H.264/AAC; `0` remux/transcode without watermark |
+| `J4_MAX_CONCURRENT_JOBS` | No | Parallel FFmpeg jobs (default 1) |
+| `J4_JOB_TTL_MS` | No | Lifetime of a prepared download (default 2 h) |
 
-The external iframe player is not treated as a downloadable source. Only entries in `content/catalog.json` that pass the server's rights and source validation can be downloaded.
+## Project structure
 
-- GET /api/health reports server configuration and media-tool availability.
+```
+app/api/movies, series, search, genres, countries   TMDB catalogue proxy (Zod-validated)
+app/api/series/[id]                                 Series detail + ?season=N episodes
+app/api/player/[id]                                 Library-only playback descriptor
+app/api/media/[id]                                  Local/remote Range streaming + VTT subtitles
+app/api/download/*                                  Info, job create/poll/cancel, file delivery
+app/api/admin/session, sources, upload              Admin auth + source management
+lib/media-rules.ts                                  Pure validation/streaming rules (unit tested)
+lib/catalog.ts                                      Validated JSON source registry
+lib/jobs.ts                                         FFmpeg download queue
+lib/tmdb.ts                                         TMDB client
+components/                                         UI (player, download panel, admin, rails…)
+tests/                                              node:test unit tests
+```
 
-## TMDB credentials and download readiness
+## Security model
 
-TMDB credentials provide metadata and discovery only; they do not grant rights to movie files or provide a downloadable movie stream. Configure `TMDB_READ_ACCESS_TOKEN` in the hosting provider environment (preferred; Bearer token) or `TMDB_API_KEY` (fallback). Do not put either secret in source control or a distributable ZIP. To make a title downloadable, an administrator must upload a rights-cleared file or register a direct HTTPS video file on a hostname listed in `DOWNLOAD_ALLOWED_HOSTS`. The health endpoint checks TMDB configuration, admin-token configuration, media-directory write access, FFmpeg and FFprobe availability.
+- Media sources are validated twice: when written to the registry and when read (`lib/media-rules.ts`). Local files must resolve inside the media root; remote files must be HTTPS on `DOWNLOAD_ALLOWED_HOSTS`.
+- Admin routes accept `Authorization: Bearer <token>` or the signed session cookie. Cookie-authenticated mutations must be same-origin (CSRF check). Failed sign-ins are rate limited.
+- Secrets are only read from `process.env` on the server. The admin token is never sent to the browser after sign-in (it is exchanged for the HttpOnly cookie).
+- The global admin token is compared in constant time; sessions are HMAC-signed with expiry. Logout revokes the token in-process.
+- Content-Security-Policy and companion headers are set in `next.config.mjs`; only `image.tmdb.org` images and `youtube-nocookie.com` trailer frames are permitted.
+
+## Known limitations
+
+- On Vercel, connect a public **Vercel Blob** store (`BLOB_READ_WRITE_TOKEN`): admin uploads go straight from the browser to Blob, sources are registered in a Blob-hosted catalog, and playback streams from the Blob CDN. FFmpeg "Prepare MP4" downloads still need a persistent Node server with disk access and FFmpeg. Without Blob, serverless deployments are catalogue-only (`501` for media management). See [DEPLOYMENT.md](DEPLOYMENT.md).
+- The job queue and catalog lock are in-process: run one app instance for media management.
+- "My List" is stored in the browser (`localStorage`) because it is a device-local bookmark list without user accounts.
+- TMDB regions for watch providers are a single configured region.
+
+Test results and verification notes are in [TESTING.md](TESTING.md).

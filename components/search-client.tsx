@@ -13,7 +13,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
-import type { SearchResponse, TvListResponse } from '@/lib/types'
+import type { SearchResponse } from '@/lib/types'
 
 const SUGGESTIONS = ['The Big Bang Theory', 'Dune', 'Parasite', 'Spirited Away', 'The Godfather']
 
@@ -43,21 +43,9 @@ export function SearchClient({ initialQuery, initialType = 'all' }: { initialQue
   useEffect(() => setPage(1), [term, type])
   const searchKey = term ? `/api/search?q=${encodeURIComponent(term)}&type=${type}&page=${page}` : null
 
-  const movieSearch = useSWR<SearchResponse>(
-    type !== 'tv' ? searchKey : null,
-    fetcher,
-    { keepPreviousData: true },
-  )
-  const tvSearch = useSWR<TvListResponse>(
-    type === 'tv' ? searchKey : null,
-    fetcher,
-    { keepPreviousData: true },
-  )
-  const data = type === 'tv' ? tvSearch.data : movieSearch.data
-  const error = type === 'tv' ? tvSearch.error : movieSearch.error
-  const isLoading = type === 'tv' ? tvSearch.isLoading : movieSearch.isLoading
-  const isValidating = type === 'tv' ? tvSearch.isValidating : movieSearch.isValidating
-  const mutate = type === 'tv' ? tvSearch.mutate : movieSearch.mutate
+  const { data, error, isLoading, isValidating, mutate } = useSWR<SearchResponse>(searchKey, fetcher, {
+    keepPreviousData: true,
+  })
 
   useEffect(() => {
     const params = new URLSearchParams()
@@ -73,7 +61,7 @@ export function SearchClient({ initialQuery, initialType = 'all' }: { initialQue
     <div className="flex flex-col gap-10">
       <header className="panel px-6 pt-10 pb-6"><h1 className="font-serif text-3xl sm:text-4xl">Discover</h1></header>
 
-      <div className="flex gap-2" role="group" aria-label="Search type">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Search type">
         {(['all', 'movie', 'tv'] as const).map((option) => <Button key={option} type="button" variant={type === option ? 'secondary' : 'outline'} className="rounded-full px-5 capitalize" onClick={() => setType(option)}>{option === 'tv' ? 'Series & anime' : option === 'movie' ? 'Movies' : 'All Titles'}</Button>)}
       </div>
 
@@ -106,7 +94,7 @@ export function SearchClient({ initialQuery, initialType = 'all' }: { initialQue
           : error
             ? 'The search request failed.'
             : data && !showBusy
-              ? (data.meta as { closest?: boolean }).closest
+              ? data.meta.closest
                 ? `Closest matches for “${data.meta.query}”`
                 : `${data.meta.totalResults.toLocaleString()} ${
                   data.meta.totalResults === 1 ? (type === 'tv' ? 'series' : type === 'movie' ? 'movie' : 'title') : (type === 'tv' ? 'series' : type === 'movie' ? 'movies' : 'titles')

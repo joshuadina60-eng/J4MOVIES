@@ -1,104 +1,42 @@
-UPDATE 30 DEC 2026
-==================
-- Files /home/claude/orig/TESTING.md and ./TESTING.md differ
-- Files /home/claude/orig/app/api/search/route.ts and ./app/api/search/route.ts differ
-- Only in ./app: browse
-- Files /home/claude/orig/app/page.tsx and ./app/page.tsx differ
-- Files /home/claude/orig/components/search-client.tsx and ./components/search-client.tsx differ
-- Files /home/claude/orig/components/site-header.tsx and ./components/site-header.tsx differ
-- Files /home/claude/orig/lib/jobs.ts and ./lib/jobs.ts differ
-- Only in ./lib: search-variants.ts
-- Files /home/claude/orig/lib/tmdb.ts and ./lib/tmdb.ts differ
-
-LATEST UPDATE
-=============
+LATEST UPDATE (one-tap download)
+=================================
 Modified:
 - CHANGED-FILES.txt
 - DOWNLOADS.md
 - TESTING.md
-- app/api/search/route.ts
-- app/page.tsx
-- app/search/page.tsx
-- app/tv/[id]/page.tsx
-- components/movie-card.tsx
-- components/movie-grid.tsx
-- components/movie-player.tsx
+- app/downloads/page.tsx
 - components/download-panel.tsx
-- components/search-client.tsx
-- components/site-header.tsx
-- lib/tmdb.ts
-- lib/types.ts
 
-Added:
-- app/api/series/route.ts
-- app/api/series/genres/route.ts
-- components/series-browse-section.tsx
+What changed
+------------
+- Download is one tap: opening /downloads?movie=... (from the movie page
+  Download pill, the player Download button or the inline panel) starts the
+  server job at once. The server scans the registered file (FFprobe), makes a
+  watermarked MP4 (FFmpeg), and the browser download starts automatically.
+- No admin approval step per download. The admin token + rights confirmation
+  are only needed once, when a file is registered in /admin.
+- "Save file" stays as the fallback for mobile browsers that block automatic
+  downloads, and "Download again" re-saves the prepared file.
+- Progress text is user-friendly: "Scanning the movie...", "Preparing your
+  download...", "Download started".
+- Fixed the long container label on narrow screens (shows MOV instead of the
+  full FFmpeg container list).
 
-The site now includes series discovery, TV-title search, and a Japanese
-animation browse rail using the existing TMDB integration. Embedded player
-tap blockers and unused controls were removed. Download documentation and
-missing-source messaging now describe the required authorized video setup.
+Not added
+---------
+- No scraping of streaming sites, embed pages or third-party hosts, and no
+  stream extraction or DRM bypass. Downloads only use files already in the
+  J4 MOVIES library (uploaded by the owner, or a direct file on an
+  allow-listed host with registered rights). Titles without a registered
+  source show "Download unavailable".
 
-
-CONTINUATION UPDATE — 30 DEC 2026
-================================
-Modified:
-- README.md
-- TESTING.md
-- CHANGED-FILES.txt
-- package.json (added typecheck script)
-- app/page.tsx (cinematic shell)
-- app/globals.css (black wave chrome and overflow guard)
-- app/browse/page.tsx (Anime films filter)
-- app/api/admin/upload/route.ts (rights confirmation and approved direct-file registration)
-- components/site-header.tsx (reference-inspired navigation)
-- components/browse-section.tsx (New Releases anchor)
-- components/movie-card.tsx (My List bookmark control)
-- components/admin-movie-upload.tsx (rights checkbox and direct-file URL field)
-- lib/tmdb.ts (anime movie discovery and movie trailer/watch-provider metadata)
-- app/movies/[id]/page.tsx (official trailer and legal watch links)
-Added:
-- app/my-list/page.tsx
-- components/my-list-page.tsx
-- components/my-list-toggle.tsx
-
-Validation: dependency installation, typecheck and build were attempted but blocked by unavailable package-registry network and missing node_modules. See TESTING.md.
-
-SMART DOWNLOAD ENGINE — 30 DEC 2026
-==================================
-Modified:
-- components/movie-player.tsx — embedded player-connected download panel for current movie/episode ID.
-- components/download-panel.tsx — authorised availability, metadata, processing status, retry and browser download UI.
-- lib/catalog.ts — typed movie/episode source key resolution.
-- lib/jobs.ts — optional watermark/remux paths and FFprobe output verification.
-- app/api/download/route.ts — movie/episode-specific server-side source resolution.
-- app/api/download/job/route.ts — movie/episode-specific job source resolution.
-- .env.example — J4_DOWNLOAD_WATERMARK configuration.
-- README.md — source mapping, rights and processing documentation.
-- TESTING.md — implementation inspection and honest validation status.
-Added:
-- app/api/download/info/route.ts — server-side authorised source availability and FFprobe metadata endpoint.
-
-
-ALL TITLES + TV EPISODE COMPLETION — 30 DEC 2026
-================================================
-Modified:
-- app/api/search/route.ts — default All Titles endpoint searches movie and TV in parallel and merges/deduplicates/sorts both result types.
-- components/search-client.tsx — All Titles default and three search filters.
-- app/search/page.tsx — All Titles default query parsing.
-- components/movie-grid.tsx — media-type-qualified React keys to avoid movie/TV ID collisions.
-- app/api/admin/upload/route.ts — supports episode-specific TV source keys.
-- components/admin-movie-upload.tsx — admin source registration supports movie and TV episode records.
-- app/api/player/[id]/route.ts — resolves authorised episode files before external-player fallback.
-- app/api/media/[id]/route.ts — serves local TV episode files using series/season/episode mapping.
-- app/tv/[id]/page.tsx — displays TV season/episode/runtime metadata and top cast.
-- lib/tmdb.ts — requests TV credits and maps expanded TV detail metadata.
-- lib/types.ts — expanded TV detail type.
-- lib/jobs.ts — resolves and validates local media real paths before FFmpeg processing.
-- app/api/download/info/route.ts — validates resolved local media paths before FFprobe inspection.
-- app/admin/page.tsx — clarifies movie and episode source management.
-- README.md — documents All Titles and TV episode source setup.
-- TESTING.md — records this completion pass and outstanding environment-dependent tests.
-- .env.example — documents optional persistent media/catalog path overrides.
-- README.md — corrected download/episode wording and documented production run/typecheck/build commands.
-- components/search-client.tsx — includes The Big Bang Theory as a quick search suggestion.
+Tested (dev server, FFmpeg 7.0.2, Chromium via agent-browser)
+--------------------------------------------------------------
+- Uploaded a synthetic 6 s 1280x720 H.264/AAC clip as movie 603, opened
+  /downloads?movie=603: job ran, browser saved "The Matrix (1999).mp4"
+  automatically, SHA-256 matched the server output, watermark visible.
+- Movie page Download pill -> automatic download; TV episode key
+  tv:1396:1:1 -> attachment "Breaking Bad (2008).mp4"; player playback OK;
+  mobile 375px with no horizontal overflow; invalid id and no-source states.
+- pnpm typecheck clean, pnpm test 22/22, pnpm build (see TESTING.md).
+- Test catalog entries and uploaded files removed (catalog is {} again).

@@ -73,9 +73,21 @@ export type MovieListResponse = {
   meta: PageMeta & { collection: Collection; genre: number | null; country: string | null }
 }
 
-export type SearchResponse = {
+export type MovieSearchResponse = {
   data: MovieSummary[]
   meta: PageMeta & { query: string }
+}
+
+export type TvSearchResponse = {
+  data: TvSummary[]
+  meta: PageMeta & { query: string }
+}
+
+export type SearchItem = (MovieSummary | TvSummary) & { mediaType: 'movie' | 'tv' }
+
+export type SearchResponse = {
+  data: SearchItem[]
+  meta: PageMeta & { query: string; closest?: boolean }
 }
 
 export type TvListResponse = {
@@ -102,6 +114,7 @@ export type TvEpisode = {
   overview: string
   stillUrl: string | null
   runtime: number | null
+  airDate: string | null
 }
 
 export type TvDetail = {

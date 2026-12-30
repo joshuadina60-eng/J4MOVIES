@@ -5,13 +5,13 @@ import type {
   Genre,
   MovieDetail,
   MovieListResponse,
+  MovieSearchResponse,
   MovieSummary,
-  SearchResponse,
   TvCollection,
   TvDetail,
   TvEpisode,
-  TvGenresResponse,
   TvListResponse,
+  TvSearchResponse,
   TvSummary,
 } from './types'
 
@@ -116,6 +116,7 @@ type TmdbSeasonDetail = {
     overview?: string
     still_path?: string | null
     runtime?: number | null
+    air_date?: string | null
   }[]
 }
 
@@ -123,7 +124,7 @@ function readCredentials() {
   const token = process.env.TMDB_READ_ACCESS_TOKEN?.trim()
   const apiKey = process.env.TMDB_API_KEY?.trim()
   if (!token && !apiKey) {
-    throw new TmdbError(500, 'MISSING_CREDENTIALS', 'Movies cannot be loaded right now.')
+    throw new TmdbError(503, 'MISSING_CREDENTIALS', 'The catalogue is not configured on this server yet.')
   }
   return { token, apiKey }
 }
@@ -257,7 +258,7 @@ export async function searchMovies({
 }: {
   query: string
   page: number
-}): Promise<SearchResponse> {
+}): Promise<MovieSearchResponse> {
   const response = await tmdbGet<TmdbListResponse>('/search/movie', {
     query,
     include_adult: false,
@@ -300,7 +301,7 @@ export async function listTvShows({
   }
 }
 
-export async function searchTvShows({ query, page }: { query: string; page: number }): Promise<TvListResponse> {
+export async function searchTvShows({ query, page }: { query: string; page: number }): Promise<TvSearchResponse> {
   const response = await tmdbGet<TmdbTvListResponse>('/search/tv', {
     query,
     include_adult: false,
@@ -308,13 +309,7 @@ export async function searchTvShows({ query, page }: { query: string; page: numb
   })
   return {
     data: response.results.map(toTvSummary),
-    meta: {
-      ...toPageMeta(response),
-      collection: 'trending',
-      genre: null,
-      country: null,
-      query,
-    },
+    meta: { ...toPageMeta(response), query },
   }
 }
 
@@ -352,10 +347,13 @@ type TmdbWatchResponse = { results?: Record<string, { link?: string; flatrate?: 
 
 /** Official trailer and legal availability links from TMDB's documented endpoints. */
 export async function getMovieExtras(id: number, country = 'NG'): Promise<MovieExtras> {
-  const [videos, providers] = await Promise.all([
+  // Each extra is independent: a providers outage must not hide the trailer.
+  const [videosResult, providersResult] = await Promise.allSettled([
     tmdbGet<TmdbVideosResponse>(`/movie/${id}/videos`),
     tmdbGet<TmdbWatchResponse>(`/movie/${id}/watch/providers`),
   ])
+  const videos = videosResult.status === 'fulfilled' ? videosResult.value : { results: [] }
+  const providers = providersResult.status === 'fulfilled' ? providersResult.value : { results: {} }
   const trailer = (videos.results || []).find(item => item.site === 'YouTube' && item.type === 'Trailer' && item.official === true)
   const region = providers.results?.[country.toUpperCase()]
   const names = [...(region?.flatrate || []), ...(region?.rent || []), ...(region?.buy || [])]
@@ -436,6 +434,7 @@ export async function getTvSeason(id: number, seasonNumber: number): Promise<TvE
     overview: episode.overview || '',
     stillUrl: imageUrl(episode.still_path, 'w500'),
     runtime: episode.runtime ?? null,
+    airDate: episode.air_date || null,
   }))
 }
 

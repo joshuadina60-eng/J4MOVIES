@@ -7,6 +7,7 @@ import { MovieGrid } from '@/components/movie-grid'
 import { MoviePlayer } from '@/components/movie-player'
 import { Badge } from '@/components/ui/badge'
 import { Separator } from '@/components/ui/separator'
+import { watchRegion } from '@/lib/config'
 import { formatRuntime } from '@/lib/format'
 import { getMovieDetail, getMovieExtras, TmdbError } from '@/lib/tmdb'
 import type { MovieDetail } from '@/lib/types'
@@ -53,7 +54,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
   const runtime = formatRuntime(movie.runtime)
   let extras = { trailerUrl: null as string | null, watchLink: null as string | null, watchProviders: [] as string[] }
-  try { extras = await getMovieExtras(movie.id, 'NG') } catch { /* Metadata extras are optional; the title page remains available. */ }
+  try { extras = await getMovieExtras(movie.id, watchRegion()) } catch { /* Metadata extras are optional; the title page remains available. */ }
 
   return (
     <div>
@@ -171,7 +172,7 @@ export default async function MoviePage({ params }: MoviePageProps) {
 
       {(extras.trailerUrl || extras.watchLink) && <section className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-8 sm:px-8 md:grid-cols-2">
         {extras.trailerUrl && <div><h2 className="mb-3 text-lg font-bold">Official trailer</h2><div className="aspect-video overflow-hidden rounded-xl border border-white/10 bg-black"><iframe src={extras.trailerUrl} title={`${movie.title} official trailer`} className="size-full" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /></div></div>}
-        {extras.watchLink && <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5"><h2 className="text-lg font-bold">Where to watch legally</h2><p className="mt-2 text-sm text-white/60">Availability information for Nigeria, supplied by TMDB. Check the provider for current terms and availability.</p>{extras.watchProviders.length > 0 && <p className="mt-3 text-sm">{extras.watchProviders.join(' · ')}</p>}<a href={extras.watchLink} target="_blank" rel="noreferrer" className="pill pill-solid mt-5">View legal options</a><p className="mt-3 text-xs text-white/40">Availability data: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>}
+        {extras.watchLink && <div className="rounded-xl border border-white/10 bg-white/[0.03] p-5"><h2 className="text-lg font-bold">Where to watch legally</h2><p className="mt-2 text-sm text-white/60">Streaming availability in your region, supplied by TMDB. Check the provider for current terms and availability.</p>{extras.watchProviders.length > 0 && <p className="mt-3 text-sm">{extras.watchProviders.join(' · ')}</p>}<a href={extras.watchLink} target="_blank" rel="noreferrer" className="pill pill-solid mt-5">View legal options</a><p className="mt-3 text-xs text-white/40">Availability data: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>}
       </section>}
 
       {movie.cast.length > 0 && (

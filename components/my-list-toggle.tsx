@@ -31,7 +31,10 @@ export function MyListToggle({ movie }: { movie: MovieSummary | TvSummary }) {
     } catch { /* Private browsing or storage limits: leave the control usable without a false success. */ }
   }
 
-  return <button type="button" onClick={toggle} aria-pressed={saved} aria-label={saved ? 'Remove from My List' : 'Add to My List'} className="absolute right-2 top-2 z-10 flex size-9 items-center justify-center rounded-full border border-white/30 bg-black/75 text-white shadow-lg backdrop-blur hover:bg-black">
+  const title = isSeries ? (movie as TvSummary).name : (movie as MovieSummary).title
+  const label = `${saved ? 'Remove' : 'Add'} ${title} ${saved ? 'from' : 'to'} My List`
+
+  return <button type="button" onClick={toggle} aria-pressed={saved} aria-label={label} className="absolute right-2 top-2 z-10 flex size-9 items-center justify-center rounded-full border border-white/30 bg-black/75 text-white shadow-lg backdrop-blur hover:bg-black">
     {saved ? <BookmarkCheckIcon className="size-4" /> : <BookmarkIcon className="size-4" />}
   </button>
 }

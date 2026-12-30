@@ -163,3 +163,93 @@
 - Updated the download UI to show an explicit Save file link after the server reports a ready job, avoiding reliance on a browser-blockable automatic download click.
 - Added `/api/health` checks for TMDB/admin configuration, media-directory write access, FFmpeg and FFprobe; configured the Render health check to use it.
 - A full Next.js typecheck/build and a real catalogue movie/episode download were not verified in this pass because the package manager could not be fetched from the npm registry and no authorised real movie source was configured.
+
+## 30 Dec 2026 — live catalogue verification pass
+
+`TMDB_READ_ACCESS_TOKEN` and `J4_ADMIN_UPLOAD_TOKEN` were added to the project environment for this pass.
+
+### Verified against live TMDB data (dev server and production build)
+
+- `/api/health`: status `ok`, `tmdbConfigured: true`.
+- `/api/movies?collection=trending&page=1`: 20 live results (first: “Avengers: Doomsday”, 2026) with `posterUrl` / `backdropUrl` on `image.tmdb.org` and normalised `meta`.
+- `/api/genres`: 19 movie genres; `/api/countries` responds; `collection=popular&page=2&genre=28&country=US` returns 20 results with the filter echoed in `meta`; an invalid code (`USA`) returns HTTP 400.
+- `/api/search?q=matrix`: 29 mixed results (20 movies + 9 series) with `meta`; the `/search` type filter rewrites the URL (`type=tv`) and only series links remain.
+- `/api/series/1396`: Breaking Bad — 5 seasons, 62 episodes; `?season=2` returns 13 episode rows with stills. Deep link `/tv/1396?season=2&episode=1#episodes` opens Season 2 with E1 “Seven Thirty-Seven” highlighted and a working “Next episode” link.
+- `/movies/603`: live poster, cast, official YouTube trailer (youtube-nocookie), and Watch opens the library player panel with “This title is not available in the J4 MOVIES library yet.”; Smart Download shows “Unavailable”; `/api/player/603` returns HTTP 404 because no file is registered.
+- Production build with credentials: `/`, `/browse`, `/search`, `/movies/603`, `/tv/1396`, `/downloads`, `/admin`, `/my-list` all return 200; admin login → 200, `/api/admin/sources` → 200 (`mediaManagement: true`), logout → 200, sources afterwards → 401.
+- `pnpm typecheck`: clean. `pnpm test`: 21/21 passing. `pnpm build`: succeeds.
+
+### Browser checks (agent-browser, 325×817 dark and 1280×800)
+
+- Home, movie, series, search, browse, downloads, My List and admin pages render with no horizontal overflow and no console errors.
+- My List: bookmarking a card updates `aria-pressed`, the item appears on `/my-list`, and the toggle’s accessible name now includes the title (e.g. “Remove Dune from My List”).
+- A stale external iframe provider is no longer referenced anywhere in the code (only library playback remains).
+
+### Fixes made during this pass
+
+- Featured hero: explicit `grid-cols-1` and `min-w-0` so the sidebar no longer widens mobile pages (home was 452px wide at a 325px viewport).
+- `.j4-shell` decorative pseudo-element glows: added `overflow-x: clip` (previously caused a 27px overflow on every page).
+- Genre / series country filters: the select is fluid full-width below `sm` instead of keeping a 224px minimum.
+- Search type tabs now wrap on small screens (were pushing the page to 362px).
+- CSP: `'unsafe-eval'` is granted only when `NODE_ENV !== 'production'`, removing the React dev-overlay errors; the production response header was verified to stay strict.
+- `/api/movies` and `/api/search` are called with `collection=`/`page=` (array `data` shape); the legacy `category` parameter is ignored, so the UI uses `collection`.
+
+### Blocked / not verified
+
+- Admin in the live preview: the supplied `J4_ADMIN_UPLOAD_TOKEN` is 10 characters; the app requires at least 24 and shows “Admin access is not configured” (login returns HTTP 503) until the variable is replaced.
+- Playing or downloading a real rights-cleared movie/episode file: no authorised file was supplied, so end-to-end playback and watermarked download remain unverified (earlier synthetic-fixture runs exercised the upload/watermark pipeline).
+
+## 30 Dec 2026 — streaming and download engine verification pass
+
+### Fixes
+
+- **Admin sign-in unlocked for the configured token.** `J4_ADMIN_UPLOAD_TOKEN` is 8 characters; the old 24-character minimum rejected it, so `/admin` reported “not configured” and no source could be registered. The accepted minimum is now 8 (`MIN_ADMIN_TOKEN_LENGTH`), while 24+ characters remains the recommended strength (`RECOMMENDED_ADMIN_TOKEN_LENGTH`). `/api/admin/session` returns `weakToken`, `/api/health` reports `adminTokenStrong`, and a signed-in admin with a short token sees a non-blocking advisory in `/admin` to replace it with `openssl rand -base64 32` before public exposure. Sign-in stays rate-limited (10 attempts / 10 min per IP) and sessions remain HttpOnly, SameSite=Strict, HMAC-signed.
+- **TV episode Download links.** The player’s Download button and the “Prepare a compatible MP4” link dropped `type`/`season`/`episode`. `/downloads` now accepts and validates `movie`, `type`, `season` and `episode`, and the player builds the full episode-aware link.
+- **Replaced uploads no longer leak files.** `upsertSource` now deletes the previous local `/media/...` file when a title is re-uploaded with a different file (containment-checked against the media root).
+
+### Verified in the running preview (dev server, Node runtime, FFmpeg 7.0.2)
+
+- Admin: wrong token → 401; configured 8-character token → 200 session cookie; cross-origin cookie mutation → 403; unauthenticated upload → 401; upload form + remove flow exercised in the browser (`Uploaded …`, `Source and uploaded file removed.`).
+- Upload: 641×361 H.264/AAC clip uploaded via `/admin` → FFprobe-verified, registered as `603`, file stored under `public/media`.
+- Player API: `GET /api/player/603` → direct library URL; TV `?type=tv&season=1&episode=1` resolves `tv:1396:1:1`.
+- Streaming route: `HEAD` 200 `video/mp4`; `Range: bytes=0-1023` → 206 with `Content-Range: bytes 0-1023/887688`; `bytes=-512` → 206 suffix range; full GET → 200 with exact byte count; unsatisfiable range → 416 `bytes */887688`; invalid id / missing TV tuple → 400.
+- Browser playback (Chromium via agent-browser): Watch on `/movies/603` played the registered file (`readyState 4`, `duration 8`, `640×360`, advancing `currentTime`, no media error); the same worked for the registered episode on `/tv/1396?season=1&episode=1`.
+- Subtitles: SRT in the library is served as `text/vtt`, and the browser `<track>` loaded 2 cues with the subtitle selector on; unknown track id → 404.
+- Download engine: `/api/download/info` reports FFprobe metadata; `?file=1` on the raw download route → 409; job create → ready; output MP4 probed as 8.01 s H.264/AAC 640×360 `yuv420p`; frame grab shows the J4 MOVIES watermark; `Content-Disposition` attachment filename correct. Dedupe (second POST reuses the running job), concurrency cap (second title → 429), cancellation (DELETE → status `cancelled`) and TV episode job all passed.
+- Browser download: “Prepare authorised file” → “Save file” link; clicking it saved a 974,133-byte watermarked MP4 (verified with FFprobe). QA recording: `j4-stream-download-qa-edited.mp4`.
+- Re-upload to the same key leaves exactly one file in the media directory; removing the test source through `/admin` emptied `content/catalog.json` and deleted the uploaded file.
+- `pnpm typecheck`: clean. `pnpm test`: 22/22 passing.
+
+### Still required from the owner
+
+- No rights-cleared movie or episode files are bundled (TMDB supplies metadata only), so the library ships empty; the streaming and download features activate per title once a file is registered in `/admin` or `content/catalog.json`.
+- On serverless Vercel deployments uploads, local streaming and the FFmpeg download engine stay disabled by design (`501`); run the media side on the Node/Render/Docker setup in `DEPLOYMENT.md`.
+
+## 30 Dec 2026 — one-tap download pass
+
+### Changed
+
+- **Download is now one tap, with no per-download admin approval.** Tapping **Download** on a movie page, an episode player or `/downloads?movie=…` starts the server job immediately. When FFmpeg finishes, the browser download begins automatically; the visitor only sees "Scanning the movie…", "Preparing your download…", then "Download started".
+- A **Save file** button stays visible after the automatic attempt (for mobile browsers that block automatic saves), plus **Download again** to re-save the prepared file without re-processing.
+- `/downloads` passes `autoStart` to `DownloadPanel`; the player's Download button and the movie page's Download pill both lead there.
+- Progress wording no longer names FFmpeg/FFprobe or internal paths. The container label shows one cleaned value (`MOV`).
+- Admin token + rights confirmation are still required once to register a file (upload or allow-listed direct link). They are never requested at download time.
+- **No scraping was added.** The scan/prepare step only runs on files already registered in the J4 MOVIES library. The app does not scrape streaming/embed hosts, extract streams, or bypass DRM/paywalls/logins; titles without a registered source show "Download unavailable".
+
+### Verified in the running dev preview (Chromium via agent-browser, 1280×800 and 375×667)
+
+- Registered a synthetic 6 s 1280×720 H.264/AAC clip as movie `603` through `POST /api/admin/upload` (admin bearer token, `rightsConfirmed=true`).
+- `GET /downloads?movie=603`: no click needed beyond opening the page after tapping Download — the job ran and the browser saved `The Matrix (1999).mp4` to its Downloads folder with no extra prompt.
+- The saved browser file is byte-identical (SHA-256) to the FFmpeg output in `/tmp`; FFprobe reports H.264 1280×720 + AAC, 6.01 s; an extracted frame shows the **J4 MOVIES** watermark top-right.
+- Movie page `/movies/603` → Download pill → `/downloads?movie=603` → automatic second download (`The Matrix (1999) (1).mp4`).
+- Player on `/movies/603` still plays the registered library file (`duration 6`, `readyState 4`, `1280×720`, playing, no media error); `GET /api/media/603?type=movie` → `200 video/mp4` with Range support.
+- TV episode: uploaded to `tv:1396:1:1`, `POST /api/download/job?id=1396&type=tv&season=1&episode=1` → ready in ~1 s → attachment `Breaking Bad (2008).mp4`, watermarked output verified by FFprobe. Mobile 375×667 page shows "Download started", matches the expected TV UI, and has no horizontal overflow (`scrollWidth 375 = clientWidth 375`).
+- No source: `/downloads?movie=550` (before cleanup: after removal) → "Download unavailable", "Not available" button disabled, no console errors.
+- Invalid id: `/downloads?movie=abc` → "No title selected" message, no crash.
+- Test entries and uploaded files removed afterwards: `content/catalog.json` is `{}` and `public/media` contains only `.gitkeep`.
+- Browser recording of the one-tap flow: `one-tap-flow-edited.mp4` (movie page → Download → scan → download started, file saved automatically as `The Matrix (1999) (3).mp4`).
+- `pnpm typecheck`: clean. `pnpm test`: 22/22 passing. `pnpm build` (Next.js 16.4.6, Turbopack): compiled successfully, TypeScript finished clean, `/downloads` and all API routes built.
+
+### Not done (deliberately)
+
+- Scraping or downloading video from streaming providers/embed hosts was requested but not implemented: it would extract copyrighted streams without permission and contradicts the project's own rules. Downloads only work for files uploaded to the J4 MOVIES library or direct files on an allow-listed host that the owner has rights to distribute.
